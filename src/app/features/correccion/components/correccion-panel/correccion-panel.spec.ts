@@ -1,4 +1,4 @@
-import { estadoDocumento } from './correccion-panel.component';
+import { agruparDocumentos, estadoDocumento } from './correccion-panel.component';
 
 describe('estadoDocumento (corrección de documentos)', () => {
   const EL = '18 nov 2026, 3:05 p. m.';
@@ -18,5 +18,30 @@ describe('estadoDocumento (corrección de documentos)', () => {
 
   it('Given un documento que nunca se cargó, When se muestra, Then dice que falta', () => {
     expect(estadoDocumento(undefined, false, true)).toBe('Falta cargar este documento.');
+  });
+});
+
+describe('agruparDocumentos (corrección de documentos)', () => {
+  const APLICA = {
+    cedulaPropietario: 'NATURAL', certificadoTradicion: 'NATURAL', formularioSarlaft: 'JURIDICA',
+    poderApoderado: 'APODERADO', cedulaApoderado: 'APODERADO', contratoArrendamientoFirmado: 'OPCIONAL',
+  };
+  const regla = (id: string) => ({ id, etiqueta: id, obligatorio: false });
+  const titulos = (ids: string[]) => agruparDocumentos(ids.map(regla), APLICA).map((g) => [g.titulo, g.reglas.map((r) => r.id)]);
+
+  it('Given que firma un apoderado, When se agrupa, Then su cédula, su poder y su SARLAFT van en «del apoderado»', () => {
+    expect(titulos(['cedulaPropietario', 'formularioSarlaft', 'poderApoderado', 'cedulaApoderado', 'certificadoTradicion', 'contratoArrendamientoFirmado']))
+      .toEqual([
+        ['Documentos del propietario', ['cedulaPropietario']],
+        ['Documentos del apoderado', ['formularioSarlaft', 'poderApoderado', 'cedulaApoderado']],
+        ['Documentos del inmueble y el contrato', ['certificadoTradicion', 'contratoArrendamientoFirmado']],
+      ]);
+  });
+
+  it('Given que firma el propietario, When se agrupa, Then el SARLAFT es del propietario y no hay grupo de apoderado', () => {
+    expect(titulos(['cedulaPropietario', 'formularioSarlaft', 'contratoArrendamientoFirmado'])).toEqual([
+      ['Documentos del propietario', ['cedulaPropietario', 'formularioSarlaft']],
+      ['Documentos del inmueble y el contrato', ['contratoArrendamientoFirmado']],
+    ]);
   });
 });

@@ -63,7 +63,13 @@ import {
           </span>
         </p>
 
-        <app-doc-uploader [reglas]="reglas()" [cargados]="cargadosVista()" [disabled]="enviando()" (archivoSeleccionado)="onArchivo($event)" />
+        <!-- Separados por a quién pertenecen: así no se confunden los del propietario con los del apoderado. -->
+        @for (grupo of grupos(); track grupo.titulo) {
+          <section class="cp__grupo" [attr.aria-label]="grupo.titulo">
+            <h5 class="cp__grupo-titulo"><app-icon [nombre]="grupo.icono" [tamano]="18" /> {{ grupo.titulo }}</h5>
+            <app-doc-uploader [reglas]="grupo.reglas" [cargados]="cargadosVista()" [disabled]="enviando()" (archivoSeleccionado)="onArchivo($event)" />
+          </section>
+        }
 
         @if (!puedeEnviar() && !enviando()) {
           <p class="cp__ayuda">
@@ -110,6 +116,20 @@ import {
         gap: var(--space-2);
         margin: var(--space-0);
         padding-left: var(--space-5);
+      }
+      .cp__grupo {
+        display: flex;
+        flex-direction: column;
+        gap: var(--space-2);
+      }
+      .cp__grupo-titulo {
+        display: flex;
+        align-items: center;
+        gap: var(--space-2);
+        margin: var(--space-0);
+        font-family: var(--font-family-heading);
+        font-size: var(--text-subtitle);
+        color: var(--sb-on-surface);
       }
       .cp__resumen {
         display: flex;
@@ -225,6 +245,12 @@ export class CorreccionPanelComponent {
       }));
   });
 
+  /** Los documentos por dueño: propietario, apoderado (si firma uno) e inmueble y contrato. */
+  protected readonly grupos = computed(() => agruparDocumentos(
+    this.reglas(),
+    Object.fromEntries(this.catalogo.opciones('documento_radicacion').map((d) => [d.codigo, String(d['aplica'] ?? '')])),
+  ));
+
   protected readonly puedeEnviar = computed(() => {
     const cargados = this.cargados();
     if (this.pendienteEnvio()) return [...this.faltantes()].every((t) => cargados[t]);
@@ -312,4 +338,32 @@ export function estadoDocumento(cargadoEl: string | undefined, nuevo: boolean, p
   return pedido
     ? `Te pedimos reemplazarlo. El actual se cargó el ${cargadoEl}.`
     : `Cargado el ${cargadoEl}. Reemplázalo solo si también cambió.`;
+}
+
+/** Documentos del inmueble y del contrato (no son de una persona). */
+const DEL_INMUEBLE = new Set(['certificadoTradicion', 'contratoArrendamientoFirmado', 'permisoSubarriendo']);
+
+/** Grupo de documentos con su título, en el orden en que se muestran. */
+export interface GrupoDocumentos {
+  readonly titulo: string;
+  readonly icono: string;
+  readonly reglas: readonly ReglaDocumentoUploader[];
+}
+
+/**
+ * Agrupa los documentos por a quién pertenecen. Si la solicitud exige documentos de apoderado (firma un apoderado), el
+ * formulario de Conocimiento de Cliente es del apoderado; si no, del propietario. Los grupos vacíos no se muestran.
+ */
+export function agruparDocumentos(
+  reglas: readonly ReglaDocumentoUploader[],
+  aplicaPorTipo: Readonly<Record<string, string>>,
+): readonly GrupoDocumentos[] {
+  const conApoderado = reglas.some((r) => aplicaPorTipo[r.id] === 'APODERADO');
+  const delApoderado = (id: string) => aplicaPorTipo[id] === 'APODERADO' || (conApoderado && id === 'formularioSarlaft');
+  const grupos: GrupoDocumentos[] = [
+    { titulo: 'Documentos del propietario', icono: 'person', reglas: reglas.filter((r) => !delApoderado(r.id) && !DEL_INMUEBLE.has(r.id)) },
+    { titulo: 'Documentos del apoderado', icono: 'badge', reglas: reglas.filter((r) => delApoderado(r.id)) },
+    { titulo: 'Documentos del inmueble y el contrato', icono: 'home', reglas: reglas.filter((r) => DEL_INMUEBLE.has(r.id)) },
+  ];
+  return grupos.filter((g) => g.reglas.length > 0);
 }
