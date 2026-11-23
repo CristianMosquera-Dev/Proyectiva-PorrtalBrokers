@@ -2,6 +2,7 @@ import { CheckDeclaracionComponent } from '../../../../shared/components/check-d
 import { CtlValidacionComponent } from '../../components/ctl-validacion/ctl-validacion.component';
 import { ParteExtraComponent } from '../../components/parte-extra/parte-extra.component';
 import {
+  effect,
   ChangeDetectionStrategy,
   Component,
   EventEmitter,
@@ -288,6 +289,60 @@ export class ContratoComponent {
   protected readonly conClausulas = signal('');
   protected readonly tiposFirma = this.catalogo.opciones('tipo_firma');
   protected readonly conTipoFirma = signal(this.catalogo.opciones('tipo_firma')[0]?.codigo ?? '');
+
+  /** Campos que guarda el borrador: si la sesión vence o se recarga, el broker no pierde lo que llevaba. */
+  private readonly camposBorrador: Readonly<Record<string, WritableSignal<unknown>>> = {
+    pasoActual: this.pasoActual,
+    arrNombres: this.arrNombres,
+    arrApellidos: this.arrApellidos,
+    arrTipoIdentificacion: this.arrTipoIdentificacion,
+    arrNumeroIdentificacion: this.arrNumeroIdentificacion,
+    arrTelefono: this.arrTelefono,
+    arrCorreo: this.arrCorreo,
+    arrDireccion: this.arrDireccion,
+    arrCiudadExpedicion: this.arrCiudadExpedicion,
+    arrExtra: this.arrExtra,
+    ateExtra: this.ateExtra,
+    coarrendadores: this.coarrendadores,
+    ateNombres: this.ateNombres,
+    ateApellidos: this.ateApellidos,
+    ateTipoIdentificacion: this.ateTipoIdentificacion,
+    ateNumeroIdentificacion: this.ateNumeroIdentificacion,
+    ateTelefono: this.ateTelefono,
+    ateCorreo: this.ateCorreo,
+    ateCiudadExpedicion: this.ateCiudadExpedicion,
+    estudioConsecutivo: this.estudioConsecutivo,
+    deudores: this.deudores,
+    inmTipoInmueble: this.inmTipoInmueble,
+    inmUso: this.inmUso,
+    inmDireccion: this.inmDireccion,
+    inmCiudad: this.inmCiudad,
+    inmMatricula: this.inmMatricula,
+    inmGaraje: this.inmGaraje,
+    inmDeposito: this.inmDeposito,
+    inmLineaTelefonica: this.inmLineaTelefonica,
+    inmOficinaRegistro: this.inmOficinaRegistro,
+    inmDepartamento: this.inmDepartamento,
+    inmMunicipio: this.inmMunicipio,
+    conCanon: this.conCanon,
+    conAdministracion: this.conAdministracion,
+    conDuracion: this.conDuracion,
+    conFechaInicio: this.conFechaInicio,
+    conPuntosReajuste: this.conPuntosReajuste,
+    conServicios: this.conServicios,
+    conDeudoresSolidarios: this.conDeudoresSolidarios,
+    conMetodoPago: this.conMetodoPago,
+    conTipoCuenta: this.conTipoCuenta,
+    conNumeroCuenta: this.conNumeroCuenta,
+    conBanco: this.conBanco,
+    inmLeasing: this.inmLeasing,
+    inmPermisoSubarriendo: this.inmPermisoSubarriendo,
+    conArrendadorEsTitular: this.conArrendadorEsTitular,
+    conNombreTitular: this.conNombreTitular,
+    conTieneClausulas: this.conTieneClausulas,
+    conClausulas: this.conClausulas,
+    conTipoFirma: this.conTipoFirma,
+  } as unknown as Record<string, WritableSignal<unknown>>;
   protected readonly numeroCuentaValido = computed(() => esNumeroCuentaValido(this.conNumeroCuenta()));
   protected readonly metodosPago: readonly { valor: MetodoPagoContrato; etiqueta: string }[] = [
     { valor: 'transferencia', etiqueta: 'Transferencia bancaria' },
@@ -302,6 +357,23 @@ export class ContratoComponent {
    * ciudad) viene en claro por ser dato operativo del contrato.
    */
   constructor() {
+    const guardado = this.borrador.formularioContrato();
+    if (guardado) {
+      // Contrato a medias (sesión vencida, recarga o salida): se retoma tal cual y no se precarga nada encima.
+      for (const [campo, valor] of Object.entries(guardado)) {
+        this.camposBorrador[campo]?.set(valor);
+      }
+      this.feedback.toast({ variante: 'info', mensaje: 'Recuperamos el contrato que estabas llenando.' });
+    }
+    effect(() => {
+      const actual = Object.fromEntries(Object.entries(this.camposBorrador).map(([campo, s]) => [campo, s()]));
+      if (!this.envioExitoso()) {
+        this.borrador.formularioContrato.set(actual);
+      }
+    });
+    if (guardado) {
+      return;
+    }
     const estado = this.router.getCurrentNavigation()?.extras.state
       ?? (typeof history !== 'undefined' ? history.state : undefined);
     this.autollenarDesdeEstudio(estado);
@@ -338,6 +410,7 @@ export class ContratoComponent {
     this.borrador.cotizacion.set(null);
     this.borrador.contrato.set(null);
     this.borrador.archivoContratoFirmado.set(null);
+    this.borrador.formularioContrato.set(null);
     void this.router
       .navigateByUrl('/app/documentos', { skipLocationChange: true })
       .then(() => this.router.navigate(['/app/contrato']));
@@ -831,6 +904,7 @@ export class ContratoComponent {
           numeroEstudio: this.estudioConsecutivo().trim() || undefined,
         });
         this.estadoEnvio.set('exito');
+        this.borrador.formularioContrato.set(null);
         this.generado.emit(respuesta);
       },
       error: (err: unknown) => {

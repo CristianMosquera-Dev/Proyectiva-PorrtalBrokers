@@ -64,7 +64,7 @@ export class AuthService {
       .post<PerfilBroker>(`${this.baseUrl}/auth/login`, request, {
         withCredentials: true,
       })
-      .pipe(tap((perfil) => this.nuevaSesion(perfil)));
+      .pipe(tap((perfil) => this.nuevaSesion(perfil, request.usuario)));
   }
 
   /**
@@ -119,9 +119,14 @@ export class AuthService {
   }
 
   /** Login, ingreso con token o registro: otra cuenta puede estar entrando en este navegador. */
-  private nuevaSesion(perfil: PerfilBroker): void {
-    // El borrador de radicación (sessionStorage) es de la cuenta anterior: no debe verlo la nueva.
-    this.borrador.limpiar();
+  private nuevaSesion(perfil: PerfilBroker, usuario?: string): void {
+    // El borrador (sessionStorage) solo lo retoma quien lo empezó: si vuelve a entrar la misma cuenta tras una sesión
+    // vencida, sigue con su contrato o radicación; cualquier otra cuenta (o un ingreso sin usuario) lo descarta.
+    const dueno = usuario?.trim().toLowerCase() || null;
+    if (!dueno || this.borrador.dueno() !== dueno) {
+      this.borrador.limpiar();
+    }
+    this.borrador.dueno.set(dueno);
     this.session.establecerPerfil(perfil);
   }
 

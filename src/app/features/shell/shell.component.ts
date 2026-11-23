@@ -2,7 +2,7 @@ import { RecorridoPlataformaComponent } from './recorrido/recorrido-plataforma.c
 import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, ViewChild, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router, RouterOutlet } from '@angular/router';
-import { filter } from 'rxjs';
+import { filter, fromEvent, merge } from 'rxjs';
 
 import type { Notificacion } from '../../core/models/notificacion.model';
 import { AuthService } from '../../core/services/auth.service';
@@ -31,6 +31,15 @@ export class ShellComponent {
 
   constructor() {
     this.servicioNotificaciones.cargar();
+    // Llenar un formulario no llama al servidor y la sesión vence a los 30 min sin peticiones: mientras el broker
+    // escribe o hace clic se consulta la sesión cada 10 min, lo que la renueva (el servidor la extiende al pasar la mitad).
+    let ultimaRenovacion = Date.now();
+    merge(fromEvent(document, 'input'), fromEvent(document, 'keydown'), fromEvent(document, 'pointerdown'))
+      .pipe(filter(() => Date.now() - ultimaRenovacion > 10 * 60_000), takeUntilDestroyed())
+      .subscribe(() => {
+        ultimaRenovacion = Date.now();
+        this.auth.sesion().subscribe({ error: () => undefined });
+      });
     // Accesibilidad: al cambiar de sección, el foco pasa al contenido para que teclado y
     // lectores de pantalla no queden en el menú.
     this.router.events

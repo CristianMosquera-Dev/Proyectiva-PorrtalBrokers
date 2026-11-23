@@ -56,7 +56,8 @@ export const errorInterceptor: HttpInterceptorFn = (req, next) => {
       // Sesión vencida en una pantalla interna: al login con aviso (las rutas /auth/ manejan su propio 401).
       if (error instanceof HttpErrorResponse && error.status === 401 && !req.url.includes('/auth/')
         && !router.url.startsWith('/login')) {
-        void router.navigate(['/login'], { queryParams: { sesion: 'vencida' } });
+        // Con la pantalla actual: al volver a entrar, el broker sigue donde iba (p. ej. el contrato a medias).
+        void router.navigate(['/login'], { queryParams: { sesion: 'vencida', volver: router.url } });
       }
       return throwError(() => normalizarError(error));
     }),

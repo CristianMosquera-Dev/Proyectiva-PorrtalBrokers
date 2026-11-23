@@ -33,6 +33,13 @@ describe('AuthService (borrador de radicación por cuenta)', () => {
     expect(borrador.contrato()).toBeNull();
   });
 
+  it('la misma cuenta que vuelve a entrar (sesión vencida) conserva su borrador', () => {
+    borrador.dueno.set('877388617');
+    auth.login({ usuario: ' 877388617 ', password: 'x' } as never).subscribe();
+    httpMock.expectOne('/api/v1/auth/login').flush({ nombre: 'Misma', rol: 'BROKER' });
+    expect(borrador.contrato()).toEqual({ referencia: 'CTR-1' });
+  });
+
   it('el registro de una cuenta nueva descarta el borrador', () => {
     auth.registrarProspecto({ documento: '1', nombreCompleto: 'N' } as RegistroProspectoRequest).subscribe();
     httpMock.expectOne('/api/v1/brokers/prospectos').flush({ radicado: 'R', estado: 'PROSPECTO' });

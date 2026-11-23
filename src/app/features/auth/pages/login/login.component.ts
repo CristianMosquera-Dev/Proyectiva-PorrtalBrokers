@@ -172,7 +172,7 @@ export class LoginComponent {
           this.enviando.set(false);
           // Broker → /app; Administrador y Comercial → consola /admin.
           void this.router
-            .navigate([perfil?.debeCambiarClave ? '/cambiar-clave' : rutaInicio(perfil?.rol)])
+            .navigate([perfil?.debeCambiarClave ? '/cambiar-clave' : rutaTrasLogin(rutaInicio(perfil?.rol))])
             .then((navego) => {
               // Si un guard rechaza la navegación, la pantalla no se queda muda en /login.
               if (!navego) {
@@ -261,4 +261,15 @@ export class LoginComponent {
   protected irARegistro(): void {
     void this.router.navigate([RUTA_REGISTRO_BROKER]);
   }
+}
+
+/**
+ * Tras una sesión vencida se vuelve a la pantalla donde estaba el usuario, solo si es interna y de su mismo
+ * espacio (/app o /admin): nunca una URL externa ni la consola de otro rol.
+ */
+export function rutaTrasLogin(inicio: string, busqueda = typeof location !== 'undefined' ? location.search : ''): string {
+  // Solo la ruta (sin parámetros) y solo letras, números, guiones y barras simples.
+  const volver = (new URLSearchParams(busqueda).get('volver') ?? '').split(/[?#]/)[0];
+  const espacio = `/${inicio.split('/')[1]}/`;
+  return volver.startsWith(espacio) && !volver.includes('//') && /^[A-Za-z0-9/_-]+$/.test(volver) ? volver : inicio;
 }

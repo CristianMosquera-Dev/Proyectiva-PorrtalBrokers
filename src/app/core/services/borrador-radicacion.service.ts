@@ -35,6 +35,8 @@ interface Estado {
   readonly cotizacion: CotizacionParaRadicar | null;
   readonly contrato: ContratoGenerado | null;
   readonly formulario: Readonly<Record<string, unknown>> | null;
+  readonly formularioContrato?: Readonly<Record<string, unknown>> | null;
+  readonly dueno?: string | null;
 }
 
 /**
@@ -48,8 +50,12 @@ export class BorradorRadicacionService {
   readonly cotizacion = signal<CotizacionParaRadicar | null>(this.inicial.cotizacion);
   readonly contrato = signal<ContratoGenerado | null>(this.inicial.contrato);
   readonly formulario = signal<Readonly<Record<string, unknown>> | null>(this.inicial.formulario);
+  /** Contrato que el broker está llenando: si la sesión vence, al volver a entrar sigue donde iba. */
+  readonly formularioContrato = signal<Readonly<Record<string, unknown>> | null>(this.inicial.formularioContrato ?? null);
   /** Contrato firmado cargado en Contratación: solo en memoria (un File no cabe en sessionStorage); Radicación lo adjunta. */
   readonly archivoContratoFirmado = signal<File | null>(null);
+  /** Usuario (cédula o correo) que inició el borrador: solo esa cuenta lo retoma al volver a entrar. */
+  readonly dueno = signal<string | null>(this.inicial.dueno ?? null);
 
   constructor() {
     effect(() => {
@@ -57,6 +63,8 @@ export class BorradorRadicacionService {
         cotizacion: this.cotizacion(),
         contrato: this.contrato(),
         formulario: this.formulario(),
+        formularioContrato: this.formularioContrato(),
+        dueno: this.dueno(),
       };
       try {
         sessionStorage.setItem(CLAVE, JSON.stringify(estado));
@@ -77,7 +85,9 @@ export class BorradorRadicacionService {
     this.cotizacion.set(null);
     this.contrato.set(null);
     this.formulario.set(null);
+    this.formularioContrato.set(null);
     this.archivoContratoFirmado.set(null);
+    this.dueno.set(null);
   }
 }
 
