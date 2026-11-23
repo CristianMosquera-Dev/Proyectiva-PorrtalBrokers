@@ -13,6 +13,8 @@ import {
   type WritableSignal,
 } from '@angular/core';
 import { Location } from '@angular/common';
+import { AuthService } from '../../../../core/services/auth.service';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 
@@ -290,6 +292,10 @@ export class ContratoComponent {
   protected readonly tiposFirma = this.catalogo.opciones('tipo_firma');
   protected readonly conTipoFirma = signal(this.catalogo.opciones('tipo_firma')[0]?.codigo ?? '');
 
+  private readonly auth = inject(AuthService);
+  /** El contrato se retomó del borrador (sesión cerrada, recarga o salida a otra sección). */
+  protected readonly retomado = signal(false);
+
   /** Campos que guarda el borrador: si la sesión vence o se recarga, el broker no pierde lo que llevaba. */
   private readonly camposBorrador: Readonly<Record<string, WritableSignal<unknown>>> = {
     pasoActual: this.pasoActual,
@@ -363,8 +369,9 @@ export class ContratoComponent {
       for (const [campo, valor] of Object.entries(guardado)) {
         this.camposBorrador[campo]?.set(valor);
       }
-      this.feedback.toast({ variante: 'info', mensaje: 'Recuperamos el contrato que estabas llenando.' });
+      this.retomado.set(true);
     }
+    this.auth.mantenerSesionActiva().pipe(takeUntilDestroyed()).subscribe();
     effect(() => {
       const actual = Object.fromEntries(Object.entries(this.camposBorrador).map(([campo, s]) => [campo, s()]));
       if (!this.envioExitoso()) {

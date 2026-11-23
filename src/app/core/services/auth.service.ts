@@ -1,6 +1,6 @@
 import { Injectable, inject } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
-import { Observable, finalize, tap } from 'rxjs';
+import { EMPTY, Observable, catchError, finalize, interval, switchMap, tap } from 'rxjs';
 
 import { LoginRequest, PerfilBroker, PerfilCompartido } from '../models/broker.model';
 import {
@@ -128,6 +128,14 @@ export class AuthService {
     }
     this.borrador.dueno.set(dueno);
     this.session.establecerPerfil(perfil);
+  }
+
+  /**
+   * Mantiene la sesión activa cada 10 min mientras se esté suscrito (pantallas de Contrato y Solicitar póliza):
+   * diligenciarlas no debe cerrarse por inactividad aunque el broker se demore buscando documentos.
+   */
+  mantenerSesionActiva(): Observable<PerfilBroker> {
+    return interval(10 * 60_000).pipe(switchMap(() => this.sesion().pipe(catchError(() => EMPTY))));
   }
 
   /**

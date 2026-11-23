@@ -1,4 +1,4 @@
-import { TestBed } from '@angular/core/testing';
+import { TestBed, fakeAsync, tick } from '@angular/core/testing';
 import { provideHttpClient, withInterceptorsFromDi } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 
@@ -39,6 +39,17 @@ describe('AuthService (borrador de radicación por cuenta)', () => {
     httpMock.expectOne('/api/v1/auth/login').flush({ nombre: 'Misma', rol: 'BROKER' });
     expect(borrador.contrato()).toEqual({ referencia: 'CTR-1' });
   });
+
+  it('con Contrato o Solicitar póliza abiertos la sesión se renueva cada 10 min, aunque el servidor falle', fakeAsync(() => {
+    const sub = auth.mantenerSesionActiva().subscribe();
+    tick(10 * 60_000);
+    httpMock.expectOne('/api/v1/auth/session').flush(null, { status: 401, statusText: 'No autorizado' });
+    tick(10 * 60_000);
+    httpMock.expectOne('/api/v1/auth/session').flush({ nombre: 'Misma', rol: 'BROKER' });
+    sub.unsubscribe();
+    tick(10 * 60_000);
+    httpMock.expectNone('/api/v1/auth/session');
+  }));
 
   it('el registro de una cuenta nueva descarta el borrador', () => {
     auth.registrarProspecto({ documento: '1', nombreCompleto: 'N' } as RegistroProspectoRequest).subscribe();

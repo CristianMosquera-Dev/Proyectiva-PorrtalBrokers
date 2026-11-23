@@ -16,6 +16,19 @@
       }
     </div>
   </app-page-header>
+  @if (!radicado()) {
+    <!-- Guardado automático: el broker sabe que no pierde su avance ni se le cierra la sesión mientras diligencia. -->
+    @if (retomado()) {
+      <app-alert-banner variante="success" titulo="Retomaste tu solicitud de póliza" icono="history">
+        Recuperamos los datos que llevabas. Por seguridad los archivos no se guardan: vuelve a cargar el contrato firmado y los documentos. Si prefieres empezar otro, usa «Empezar desde cero».
+      </app-alert-banner>
+    } @else {
+      <app-info-box icono="cloud_done">
+        Tu avance se guarda automáticamente y tu sesión no se cierra mientras tengas esta pantalla abierta.
+        Si sales a otra sección o vuelves a ingresar, retomas donde ibas.
+      </app-info-box>
+    }
+  }
 
   @if (radicado(); as numeroRadicado) {
     <app-summary-card

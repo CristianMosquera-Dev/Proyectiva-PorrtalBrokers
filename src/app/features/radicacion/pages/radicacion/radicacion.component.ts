@@ -12,6 +12,8 @@ import {
   signal,
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { AuthService } from '../../../../core/services/auth.service';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Router } from '@angular/router';
 
 import {
@@ -553,9 +555,14 @@ export class RadicacionComponent {
   );
 
   protected readonly confirmarCancelar = signal(false);
+  private readonly auth = inject(AuthService);
+  /** La solicitud se retomó del borrador (sesión cerrada, recarga o salida a otra sección). */
+  protected readonly retomado = signal(false);
 
   constructor() {
     this.restaurarBorrador(this.borrador.formulario() as Record<string, never> | null);
+    this.retomado.set(this.hayAvance() || this.readjuntarDocumentos());
+    this.auth.mantenerSesionActiva().pipe(takeUntilDestroyed()).subscribe();
     // Con una cotización de origen, sus valores completan lo que el contrato firmado no traiga.
     const cotizacion = this.cotizacion();
     if (cotizacion) {

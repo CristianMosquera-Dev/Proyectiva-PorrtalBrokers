@@ -38,6 +38,18 @@
     </div>
   </app-page-header>
 
+    <!-- Guardado automático: el broker sabe que no pierde su avance ni se le cierra la sesión mientras diligencia. -->
+    @if (retomado()) {
+      <app-alert-banner variante="success" titulo="Retomaste el contrato que estabas llenando" icono="history">
+        Recuperamos los datos que llevabas. Si ya habías cargado el certificado de tradición, cárgalo de nuevo. Si prefieres empezar otro, usa «Empezar desde cero».
+      </app-alert-banner>
+    } @else {
+      <app-info-box icono="cloud_done">
+        Tu avance se guarda automáticamente y tu sesión no se cierra mientras tengas esta pantalla abierta.
+        Si sales a otra sección o vuelves a ingresar, retomas donde ibas.
+      </app-info-box>
+    }
+
     <!-- Flujo de emisión: de dónde viene el contrato. -->
     @if (pasoActual() === 0) {
       @if (cotizacionOrigen(); as cot) {

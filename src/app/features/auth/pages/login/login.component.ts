@@ -101,7 +101,13 @@ export class LoginComponent {
 
   constructor() {
     if (this.sesionVencida) {
-      this.feedback.toast({ variante: 'info', titulo: 'Tu sesión venció', mensaje: 'Por inactividad. Ingresa de nuevo para continuar.' });
+      // Los errores de la pantalla anterior (p. ej. "el estudio no respondió") se deben a la sesión, no a otra cosa.
+      this.feedback.cerrarTodo();
+      this.feedback.toast({
+        variante: 'info',
+        titulo: 'Tu sesión se cerró',
+        mensaje: 'Ingresa de nuevo: tu avance quedó guardado y retomas donde ibas.',
+      });
     }
   }
 
