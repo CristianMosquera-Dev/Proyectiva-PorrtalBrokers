@@ -53,8 +53,24 @@ import {
           </section>
         }
 
+        <!-- Qué hay en el servidor y qué falta enviar: lo ya cargado lleva su fecha; lo nuevo dice que aún no se envía. -->
+        <p class="cp__resumen" aria-live="polite">
+          <span><app-icon nombre="cloud_done" [tamano]="16" /> {{ resumen().enServidor }}</span>
+          <span [class.cp__resumen--nuevo]="resumen().nuevos > 0">
+            <app-icon nombre="upload_file" [tamano]="16" />
+            {{ resumen().nuevos === 0 ? 'Aún no eliges archivos nuevos'
+              : resumen().nuevos === 1 ? '1 archivo nuevo listo para enviar' : resumen().nuevos + ' archivos nuevos listos para enviar' }}
+          </span>
+        </p>
+
         <app-doc-uploader [reglas]="reglas()" [cargados]="cargadosVista()" [disabled]="enviando()" (archivoSeleccionado)="onArchivo($event)" />
 
+        @if (!puedeEnviar() && !enviando()) {
+          <p class="cp__ayuda">
+            {{ pendienteEnvio() ? 'Carga los documentos que faltan para enviar la radicación.'
+              : 'Elige el archivo nuevo de cada documento que te pedimos corregir. Los cambios solo se envían al pulsar «Enviar corrección».' }}
+          </p>
+        }
         @if (errorEnvio()) {
           <p class="cp__error" role="alert">{{ errorEnvio() }}</p>
         }
@@ -94,6 +110,29 @@ import {
         gap: var(--space-2);
         margin: var(--space-0);
         padding-left: var(--space-5);
+      }
+      .cp__resumen {
+        display: flex;
+        flex-wrap: wrap;
+        gap: var(--space-2) var(--space-5);
+        margin: var(--space-0);
+        font-size: var(--text-body-sm);
+        color: var(--color-muted);
+      }
+      .cp__resumen span {
+        display: inline-flex;
+        align-items: center;
+        gap: var(--space-1);
+      }
+      .cp__resumen--nuevo {
+        font-weight: var(--font-weight-semibold);
+        color: var(--sb-on-surface);
+      }
+      .cp__ayuda {
+        margin: var(--space-0);
+        font-size: var(--text-body-sm);
+        color: var(--color-muted);
+        text-align: right;
       }
       .cp__error {
         margin: var(--space-0);
@@ -145,6 +184,19 @@ export class CorreccionPanelComponent {
     return { ...servidor, ...this.cargados() };
   });
 
+  /** Fecha de carga de cada documento que ya está en el servidor (tipo → «18 nov 2026, 3:05 p. m.»). */
+  private readonly fechaCarga = computed<Readonly<Record<string, string>>>(() =>
+    Object.fromEntries(this.procedimiento().procedimiento.documentos.map((d) => [d.tipo, fechaHora(d.fecha)])));
+
+  /** Cuántos documentos ya están en el servidor y cuántos nuevos faltan por enviar. */
+  protected readonly resumen = computed(() => {
+    const enServidor = this.procedimiento().procedimiento.documentos.length;
+    return {
+      enServidor: enServidor === 1 ? '1 documento ya cargado' : `${enServidor} documentos ya cargados`,
+      nuevos: Object.keys(this.cargados()).length,
+    };
+  });
+
   /** Documentos requeridos que aún no tiene la solicitud (solo aplica a la radicación sin enviar). */
   private readonly faltantes = computed(() => {
     const p = this.procedimiento().procedimiento;
@@ -167,10 +219,7 @@ export class CorreccionPanelComponent {
       .map((tipo) => ({
         id: tipo,
         etiqueta: this.catalogo.etiqueta('documento_radicacion', tipo),
-        // Auditoría de producción DOC3: lo recién elegido ya no dice que falta.
-        descripcion: this.cargados()[tipo] ? 'Listo para enviar'
-          : this.faltantes().has(tipo) ? 'Falta cargar este documento'
-          : pedidos.has(tipo) ? 'Te pedimos corregir este documento' : 'Reemplázalo solo si también cambió',
+        descripcion: estadoDocumento(this.fechaCarga()[tipo], !!this.cargados()[tipo], pedidos.has(tipo)),
         icono: pedidos.has(tipo) ? 'rule' : 'description',
         obligatorio: pedidos.has(tipo),
       }));
@@ -237,4 +286,30 @@ export class CorreccionPanelComponent {
         },
       });
   }
+}
+
+/** Fecha y hora de Colombia legibles para el broker (sin segundos). */
+function fechaHora(iso: string): string {
+  const fecha = new Date(iso);
+  return Number.isNaN(fecha.getTime()) ? iso : fecha.toLocaleString('es-CO', {
+    day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: 'America/Bogota',
+  });
+}
+
+/**
+ * Estado de un documento en palabras del broker: si ya está cargado (y cuándo), si se lo pidieron corregir y si el
+ * archivo nuevo que eligió todavía falta enviarlo.
+ */
+export function estadoDocumento(cargadoEl: string | undefined, nuevo: boolean, pedido: boolean): string {
+  if (nuevo) {
+    return cargadoEl
+      ? `Archivo nuevo sin enviar: reemplazará el cargado el ${cargadoEl}.`
+      : 'Archivo nuevo sin enviar: se envía al pulsar el botón de abajo.';
+  }
+  if (!cargadoEl) {
+    return 'Falta cargar este documento.';
+  }
+  return pedido
+    ? `Te pedimos reemplazarlo. El actual se cargó el ${cargadoEl}.`
+    : `Cargado el ${cargadoEl}. Reemplázalo solo si también cambió.`;
 }
