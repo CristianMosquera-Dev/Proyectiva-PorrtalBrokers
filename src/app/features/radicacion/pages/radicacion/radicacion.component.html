@@ -866,9 +866,23 @@
   tamano="xl"
   (cerrar)="resumenAbierto.set(false)"
 >
+  @if (diferencias().length) {
+    <!-- No bloquea: el broker decide, pero sabe que el analista puede devolverla para corrección. -->
+    <app-alert-banner variante="warning" titulo="Revisa estas diferencias: tu solicitud podría ser devuelta" icono="report">
+      <ul class="rad-diferencias">
+        @for (d of diferencias(); track d) {
+          <li>{{ d }}</li>
+        }
+      </ul>
+      Si envías así, el analista podría devolverla para corrección y el trámite tardaría más.
+      Corrígelas con «Volver y corregir» o, si estás seguro de que están bien, envíala de todas formas.
+    </app-alert-banner>
+  }
   <app-ficha [secciones]="resumenRadicacion()" />
   <div acciones>
     <app-boton variante="outline" icono="edit" (clicked)="resumenAbierto.set(false)">Volver y corregir</app-boton>
-    <app-boton variante="accent" icono="send" [disabled]="enviando()" (clicked)="confirmarEnvio()">Confirmar y enviar</app-boton>
+    <app-boton variante="accent" icono="send" [disabled]="enviando()" (clicked)="confirmarEnvio()">
+      {{ diferencias().length ? 'Enviar de todas formas' : 'Confirmar y enviar' }}
+    </app-boton>
   </div>
 </app-modal-dialog>

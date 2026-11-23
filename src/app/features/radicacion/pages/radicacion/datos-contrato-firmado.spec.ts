@@ -6,6 +6,7 @@ import {
   datosDeEstudio,
   datosDeLectura,
   datosFaltantes,
+  diferenciasSolicitud,
   partirNombre,
   solicitudDeContrato,
 } from './datos-contrato-firmado';
@@ -116,5 +117,36 @@ describe('datos del contrato firmado', () => {
 
   it('Given algo pendiente, When se arma el contrato, Then no hay contrato que enviar', () => {
     expect(solicitudDeContrato({ ...completos, canon: '' }, { propietario: PROPIETARIO, inquilino: INQUILINO }, CATALOGOS)).toBeNull();
+  });
+});
+
+describe('diferencias antes de enviar (posible devolución)', () => {
+  const datos = { ...completos, matricula: '50N-123', direccion: 'Cra 7 # 10-20', canon: '1500000', ciudad: 'Bogotá D.C.' };
+  const estudio = {
+    arrendatario: { numeroIdentificacion: '1010333444' },
+    inmueble: { direccion: 'KR 7 10 20', canon: '1500000' },
+    deudores: [],
+  } as unknown as PrellenadoContrato;
+
+  it('Given contrato, estudio y consulta que coinciden, When se revisa, Then no hay avisos', () => {
+    expect(diferenciasSolicitud({ datos, documentoConsultado: '1010333444', documentoInquilinoContrato: '1.010.333.444', estudio })).toEqual([]);
+  });
+
+  it('Given datos que no concuerdan, When se revisa, Then avisa cada diferencia que el analista devolvería', () => {
+    const avisos = diferenciasSolicitud({
+      datos: { ...datos, matricula: '', canon: '1200000', direccion: 'Calle 99 # 1-2' },
+      documentoConsultado: '1010333444',
+      documentoInquilinoContrato: '79000000',
+      estudio,
+      cotizacion: { referencia: 'COT-1', departamento: '', ciudad: 'Medellín', tipoInmueble: 'Apartamento', canon: 1_300_000, fechaInicioVigencia: '', mesesVigencia: 12, total: 1 },
+    });
+    expect(avisos).toEqual([
+      'El documento del inquilino en el contrato no es el mismo con el que se consultó el estudio.',
+      'La dirección del estudio (KR 7 10 20) no coincide con la del contrato (Calle 99 # 1-2).',
+      'El canon del contrato ($ 1.200.000) no coincide con el del estudio ($ 1.500.000).',
+      'El canon del contrato ($ 1.200.000) no coincide con el cotizado ($ 1.300.000).',
+      'La ciudad del contrato (Bogotá D.C.) no coincide con la cotizada (Medellín).',
+      'El contrato no tiene matrícula inmobiliaria.',
+    ]);
   });
 });

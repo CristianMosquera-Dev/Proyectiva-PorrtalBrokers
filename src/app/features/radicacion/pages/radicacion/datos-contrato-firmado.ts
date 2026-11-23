@@ -334,3 +334,60 @@ export function solicitudDeContrato(
     },
   };
 }
+
+/** Lo que se compara antes de enviar: el contrato confirmado frente al estudio, la cotización y lo consultado. */
+export interface FuentesDiferencias {
+  readonly datos: DatosContratoFirmado;
+  /** Documento con el que se consultó el estudio. */
+  readonly documentoConsultado: string;
+  /** Documento del inquilino que trae el contrato firmado leído (si se pudo leer). */
+  readonly documentoInquilinoContrato?: string | null;
+  readonly estudio?: PrellenadoContrato | null;
+  readonly cotizacion?: CotizacionParaRadicar | null;
+}
+
+const digitos = (v: string | null | undefined): string => (v ?? '').replace(/\D/g, '');
+const pesos = (v: number): string => `$ ${Math.round(v).toLocaleString('es-CO')}`;
+/** Las direcciones se escriben distinto («CR 8 # 9-30» / «Carrera 8 No. 9 30»): se comparan por sus números. */
+const mismaDireccion = (a: string | null | undefined, b: string | null | undefined): boolean => {
+  const na = (a ?? '').replace(/\D+/g, ' ').trim();
+  const nb = (b ?? '').replace(/\D+/g, ' ').trim();
+  return !na || !nb || na === nb;
+};
+
+/**
+ * Diferencias que el analista suele devolver para corrección: las mismas que el servidor le anota al analista al radicar
+ * (estudio, cotización, matrícula), calculadas antes de enviar para que el broker las vea y decida. No bloquean.
+ */
+export function diferenciasSolicitud(f: FuentesDiferencias): readonly string[] {
+  const d = f.datos;
+  const avisos: string[] = [];
+  const canon = Number(d.canon);
+  const consultado = digitos(f.documentoConsultado);
+  const delContrato = digitos(f.documentoInquilinoContrato);
+  if (delContrato && consultado && delContrato !== consultado) {
+    avisos.push('El documento del inquilino en el contrato no es el mismo con el que se consultó el estudio.');
+  }
+  const evaluado = digitos(f.estudio?.arrendatario?.numeroIdentificacion);
+  if (evaluado && consultado && evaluado !== consultado) {
+    avisos.push('El inquilino evaluado en el estudio no es el inquilino de esta solicitud.');
+  }
+  if (f.estudio?.inmueble?.direccion && !mismaDireccion(f.estudio.inmueble.direccion, d.direccion)) {
+    avisos.push(`La dirección del estudio (${f.estudio.inmueble.direccion}) no coincide con la del contrato (${d.direccion}).`);
+  }
+  const canonEstudio = Number(digitos(f.estudio?.inmueble?.canon));
+  if (canonEstudio > 0 && canon > 0 && canonEstudio !== canon) {
+    avisos.push(`El canon del contrato (${pesos(canon)}) no coincide con el del estudio (${pesos(canonEstudio)}).`);
+  }
+  if (f.cotizacion && canon > 0 && Math.round(f.cotizacion.canon) !== canon) {
+    avisos.push(`El canon del contrato (${pesos(canon)}) no coincide con el cotizado (${pesos(f.cotizacion.canon)}).`);
+  }
+  if (f.cotizacion?.ciudad && d.ciudad && sinTildes(f.cotizacion.ciudad).replace('d.c.', '').trim()
+    !== sinTildes(d.ciudad).replace('d.c.', '').trim()) {
+    avisos.push(`La ciudad del contrato (${d.ciudad}) no coincide con la cotizada (${f.cotizacion.ciudad}).`);
+  }
+  if (!d.matricula.trim()) {
+    avisos.push('El contrato no tiene matrícula inmobiliaria.');
+  }
+  return avisos;
+}

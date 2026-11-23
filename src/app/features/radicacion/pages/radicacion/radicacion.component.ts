@@ -44,6 +44,7 @@ import {
   datosDeEstudio,
   datosDeLectura,
   datosFaltantes,
+  diferenciasSolicitud,
   ETIQUETAS_DATOS_CONTRATO,
   solicitudDeContrato,
 } from './datos-contrato-firmado';
@@ -707,6 +708,7 @@ export class RadicacionComponent {
       next: (p) => {
         this.personasEstudio.set({ inquilino: p.arrendatario, codeudores: p.deudores });
         this.sumarEstudio(p);
+        this.estudioPrellenado.set(p);
       },
       error: () => this.personasEstudio.set(null),
     });
@@ -1079,6 +1081,7 @@ export class RadicacionComponent {
   protected onContratoLeido(lectura: LecturaContratoResponse): void {
     this.leyendoContrato.set(false);
     this.direccionContrato.set(lectura.inmueble.direccionCompleta ?? '');
+    this.documentoInquilinoContrato.set(lectura.arrendatario.numeroIdentificacion ?? null);
     if (!this.numeroDocumentoPropietario().trim() && lectura.arrendador.numeroIdentificacion) {
       this.numeroDocumentoPropietario.set(lectura.arrendador.numeroIdentificacion);
     }
@@ -1216,6 +1219,19 @@ export class RadicacionComponent {
   }
 
   /** El estudio aprobado completa lo que el contrato firmado y la solicitud no trajeron (inquilino e inmueble). */
+  /** Datos del estudio aprobado y documento del inquilino del contrato leído: con ellos se avisan diferencias. */
+  private readonly estudioPrellenado = signal<PrellenadoContrato | null>(null);
+  private readonly documentoInquilinoContrato = signal<string | null>(null);
+
+  /** Lo que el analista podría devolver: se le muestra al broker antes de enviar (no bloquea). */
+  protected readonly diferencias = computed(() => diferenciasSolicitud({
+    datos: this.datosContrato(),
+    documentoConsultado: this.documentoInquilino(),
+    documentoInquilinoContrato: this.documentoInquilinoContrato(),
+    estudio: this.estudioPrellenado(),
+    cotizacion: this.cotizacion(),
+  }));
+
   private sumarEstudio(p: PrellenadoContrato): void {
     this.sumarDatosContrato(datosDeEstudio(p, this.ciudadesCatalogo));
   }
