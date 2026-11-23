@@ -329,15 +329,15 @@ function fechaHora(iso: string): string {
 export function estadoDocumento(cargadoEl: string | undefined, nuevo: boolean, pedido: boolean): string {
   if (nuevo) {
     return cargadoEl
-      ? `Archivo nuevo sin enviar: reemplazará el cargado el ${cargadoEl}.`
+      ? `Archivo nuevo sin enviar: reemplazará el cargado el ${cargadoEl}`
       : 'Archivo nuevo sin enviar: se envía al pulsar el botón de abajo.';
   }
   if (!cargadoEl) {
     return 'Falta cargar este documento.';
   }
   return pedido
-    ? `Te pedimos reemplazarlo. El actual se cargó el ${cargadoEl}.`
-    : `Cargado el ${cargadoEl}. Reemplázalo solo si también cambió.`;
+    ? `Te pedimos reemplazarlo. El actual se cargó el ${cargadoEl}`
+    : `Cargado el ${cargadoEl} · Reemplázalo solo si también cambió`;
 }
 
 /** Documentos del inmueble y del contrato (no son de una persona). */
