@@ -1082,6 +1082,8 @@ export class RadicacionComponent {
     this.leyendoContrato.set(false);
     this.direccionContrato.set(lectura.inmueble.direccionCompleta ?? '');
     this.documentoInquilinoContrato.set(lectura.arrendatario.numeroIdentificacion ?? null);
+    this.firmaLeida.set(lectura.firma ?? null);
+    this.firmadoLeido.set(lectura.firmado ?? null);
     if (!this.numeroDocumentoPropietario().trim() && lectura.arrendador.numeroIdentificacion) {
       this.numeroDocumentoPropietario.set(lectura.arrendador.numeroIdentificacion);
     }
@@ -1184,6 +1186,8 @@ export class RadicacionComponent {
         return this.fechaLarga(v);
       case 'duracionMeses':
         return `${v} meses`;
+      case 'tipoFirma':
+        return this.tiposFirma.find((f) => f.codigo === v)?.descripcion ?? v;
       default:
         return v;
     }
@@ -1230,7 +1234,12 @@ export class RadicacionComponent {
     documentoInquilinoContrato: this.documentoInquilinoContrato(),
     estudio: this.estudioPrellenado(),
     cotizacion: this.cotizacion(),
+    firmaLeida: this.firmaLeida(),
+    firmadoLeido: this.firmadoLeido(),
   }));
+  /** Lo que la lectura vio de las firmas del contrato cargado (null si aún no se lee o no se pudo leer). */
+  private readonly firmaLeida = signal<LecturaContratoResponse['firma']>(null);
+  private readonly firmadoLeido = signal<boolean | null>(null);
 
   private sumarEstudio(p: PrellenadoContrato): void {
     this.sumarDatosContrato(datosDeEstudio(p, this.ciudadesCatalogo));

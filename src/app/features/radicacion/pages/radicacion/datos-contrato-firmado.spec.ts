@@ -6,6 +6,7 @@ import {
   datosDeEstudio,
   datosDeLectura,
   datosFaltantes,
+  diferenciasFirma,
   diferenciasSolicitud,
   partirNombre,
   solicitudDeContrato,
@@ -148,5 +149,28 @@ describe('diferencias antes de enviar (posible devolución)', () => {
       'La ciudad del contrato (Bogotá D.C.) no coincide con la cotizada (Medellín).',
       'El contrato no tiene matrícula inmobiliaria.',
     ]);
+  });
+});
+
+describe('firma del contrato leída por la IA', () => {
+  it('Given un contrato notariado, When se lee, Then propone «Firma por notaría»', () => {
+    const datos = datosDeLectura(lectura({ firma: { tipo: 'NOTARIA', evidencia: 'Sello Notaría 5 de Bogotá' } }), CIUDADES);
+    expect(datos.tipoFirma).toBe('FISICA');
+  });
+
+  it('Given que el broker indica una modalidad distinta a la que se ve, When se revisa, Then lo avisa con la evidencia', () => {
+    expect(diferenciasFirma('FISICA', { tipo: 'ELECTRONICA', evidencia: 'Certificado DocuSign' }, true)).toEqual([
+      'Indicaste firma por notaría, pero en el contrato se ve firma electrónica (Certificado DocuSign).',
+    ]);
+    expect(diferenciasFirma('ELECTRONICA', { tipo: 'ELECTRONICA' }, true)).toEqual([]);
+  });
+
+  it('Given un contrato sin firmas o solo firmado a mano, When se revisa, Then advierte', () => {
+    expect(diferenciasFirma('ELECTRONICA', { tipo: 'SIN_FIRMA' }, false)[0]).toContain('No identificamos las firmas');
+    expect(diferenciasFirma('FISICA', { tipo: 'MANUSCRITA' }, true)[0]).toContain('firmas a mano sin notaría');
+  });
+
+  it('Given que no se pudo leer el contrato, When se revisa, Then no inventa avisos de firma', () => {
+    expect(diferenciasFirma('FISICA', null, null)).toEqual([]);
   });
 });

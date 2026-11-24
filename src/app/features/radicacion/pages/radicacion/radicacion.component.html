@@ -842,7 +842,7 @@
   }
   @if (!editarTodoContrato()) {
     <dl class="rad-ctr-resumen">
-      @for (c of ['propietarioNombres', 'propietarioApellidos', 'propietarioCelular', 'propietarioCorreo', 'inquilinoNombres', 'inquilinoApellidos', 'direccion', 'ciudad', 'canon', 'fechaInicio', 'duracionMeses', 'diaPago']; track c) {
+      @for (c of ['propietarioNombres', 'propietarioApellidos', 'propietarioCelular', 'propietarioCorreo', 'inquilinoNombres', 'inquilinoApellidos', 'direccion', 'ciudad', 'canon', 'fechaInicio', 'duracionMeses', 'diaPago', 'tipoFirma']; track c) {
         @if (!camposModalContrato().includes($any(c)) && $any(datosContrato())[c]) {
           <div><dt>{{ $any(etiquetasDatosContrato)[c] }}</dt><dd>{{ valorDatoContrato($any(c)) }}</dd></div>
         }

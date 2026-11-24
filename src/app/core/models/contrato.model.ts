@@ -262,4 +262,12 @@ export interface LecturaContratoResponse {
   };
   /** Campos que no se encontraron (etiquetas legibles). */
   readonly falta: readonly string[];
+  /** Cómo se ve firmado el contrato según la lectura (indicio que el broker confirma y el área valida). */
+  readonly firma?: FirmaLeida | null;
+}
+
+/** Tipo de firma que la lectura identificó en el documento y en qué se basó. */
+export interface FirmaLeida {
+  readonly tipo: 'ELECTRONICA' | 'NOTARIA' | 'MANUSCRITA' | 'SIN_FIRMA';
+  readonly evidencia?: string | null;
 }

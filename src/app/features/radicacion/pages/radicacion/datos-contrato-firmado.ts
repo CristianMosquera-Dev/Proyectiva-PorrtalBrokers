@@ -1,6 +1,7 @@
 import type {
   ContratoArrendamientoRequest,
   DuracionContratoMeses,
+  FirmaLeida,
   LecturaContratoResponse,
   MetodoPagoContrato,
   PrellenadoContrato,
@@ -142,6 +143,7 @@ export function datosDeLectura(l: LecturaContratoResponse, ciudades: readonly st
     banco: c.banco ?? '',
     matricula: l.inmueble.matriculaInmobiliaria ?? '',
     tipoInmueble: tipoUtil(l.inmueble.tipoInmueble),
+    tipoFirma: l.firma ? CODIGO_FIRMA[l.firma.tipo] ?? '' : '',
   };
 }
 
@@ -335,6 +337,15 @@ export function solicitudDeContrato(
   };
 }
 
+/**
+ * Firma leída → código del catálogo `tipo_firma`. La manuscrita sin notaría no tiene opción en el catálogo: la elige
+ * el broker y se le avisa.
+ */
+const CODIGO_FIRMA: Readonly<Partial<Record<FirmaLeida['tipo'], string>>> = { ELECTRONICA: 'ELECTRONICA', NOTARIA: 'FISICA' };
+const NOMBRE_FIRMA: Readonly<Record<string, string>> = {
+  ELECTRONICA: 'firma electrónica', FISICA: 'firma por notaría', NOTARIA: 'firma por notaría', MANUSCRITA: 'firmas a mano sin notaría',
+};
+
 /** Lo que se compara antes de enviar: el contrato confirmado frente al estudio, la cotización y lo consultado. */
 export interface FuentesDiferencias {
   readonly datos: DatosContratoFirmado;
@@ -344,6 +355,9 @@ export interface FuentesDiferencias {
   readonly documentoInquilinoContrato?: string | null;
   readonly estudio?: PrellenadoContrato | null;
   readonly cotizacion?: CotizacionParaRadicar | null;
+  /** Lo que la lectura vio sobre las firmas del contrato cargado (si se pudo leer). */
+  readonly firmaLeida?: FirmaLeida | null;
+  readonly firmadoLeido?: boolean | null;
 }
 
 const digitos = (v: string | null | undefined): string => (v ?? '').replace(/\D/g, '');
@@ -389,5 +403,32 @@ export function diferenciasSolicitud(f: FuentesDiferencias): readonly string[] {
   if (!d.matricula.trim()) {
     avisos.push('El contrato no tiene matrícula inmobiliaria.');
   }
+  avisos.push(...diferenciasFirma(d.tipoFirma, f.firmaLeida, f.firmadoLeido));
   return avisos;
+}
+
+/**
+ * Lo que el analista revisa de las firmas: que el contrato esté firmado y que la modalidad que indicó el broker sea la
+ * que se ve en el documento. Sin lectura (no se pudo leer) no se avisa nada.
+ */
+export function diferenciasFirma(
+  tipoFirma: string,
+  firma: FirmaLeida | null | undefined,
+  firmado: boolean | null | undefined,
+): readonly string[] {
+  if (!firma && firmado == null) {
+    return [];
+  }
+  const vista = firma?.evidencia ? ` (${firma.evidencia})` : '';
+  if (firma?.tipo === 'SIN_FIRMA' || (!firma && firmado === false)) {
+    return ['No identificamos las firmas de las partes en el contrato: verifica que cargaste la versión firmada.'];
+  }
+  if (firma?.tipo === 'MANUSCRITA') {
+    return [`El contrato tiene ${NOMBRE_FIRMA['MANUSCRITA']}${vista}: verifica que cumpla lo que pide el área (notaría o firma electrónica).`];
+  }
+  const leido = firma ? CODIGO_FIRMA[firma.tipo] : undefined;
+  if (leido && tipoFirma && leido !== tipoFirma) {
+    return [`Indicaste ${NOMBRE_FIRMA[tipoFirma] ?? tipoFirma}, pero en el contrato se ve ${NOMBRE_FIRMA[leido]}${vista}.`];
+  }
+  return [];
 }
