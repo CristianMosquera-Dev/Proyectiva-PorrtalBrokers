@@ -7,12 +7,19 @@
 #   BACKEND_URL  → URL base del backend (p. ej. http://backend:8080 en docker-compose,
 #                  http://host.docker.internal:8080 para un backend en el host, o la URL https
 #                  del servicio de Cloud Run del backend).
+#   DOMINIO_PUBLICO → dominio del portal (portal-brokers.proyectivaseguros.com). La URL vieja de Cloud Run
+#                  (*.run.app, publicada en la landing) solo redirige ahí: nunca sirve el portal ni el /api.
 
 server {
     listen       8080;
     server_name  _;
     root         /usr/share/nginx/html;
     index        index.html;
+
+    # La URL run.app no pasa por Cloudflare ni Cloud Armor: todo lo que llegue por ella se redirige al dominio.
+    if ($host ~* \.run\.app$) {
+        return 301 https://${DOMINIO_PUBLICO}$request_uri;
+    }
 
     # Compresión para los estáticos del SPA.
     gzip              on;

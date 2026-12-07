@@ -7,10 +7,15 @@ set -eu
 
 : "${BACKEND_URL:=http://host.docker.internal:8080}"
 
-echo "[front] Configurando reverse-proxy /api -> ${BACKEND_URL}"
+# Dominio al que redirige la URL run.app. Se limpia a caracteres de hostname: va dentro de la config de Nginx.
+DOMINIO_PUBLICO=$(printf '%s' "${DOMINIO_PUBLICO:-portal-brokers.proyectivaseguros.com}" | tr -cd 'a-zA-Z0-9.-')
+export DOMINIO_PUBLICO
 
-# Sustituye solo BACKEND_URL; el resto de $variables quedan intactas para Nginx.
-envsubst '${BACKEND_URL}' \
+echo "[front] Configurando reverse-proxy /api -> ${BACKEND_URL}"
+echo "[front] La URL run.app redirige a https://${DOMINIO_PUBLICO}"
+
+# Sustituye solo BACKEND_URL y DOMINIO_PUBLICO; el resto de $variables quedan intactas para Nginx.
+envsubst '${BACKEND_URL} ${DOMINIO_PUBLICO}' \
   < /etc/nginx/templates/default.conf.template \
   > /etc/nginx/conf.d/default.conf
 
