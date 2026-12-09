@@ -105,8 +105,9 @@ export class LoginComponent {
       this.feedback.cerrarTodo();
       this.feedback.toast({
         variante: 'info',
-        titulo: 'Tu sesión se cerró',
-        mensaje: 'Ingresa de nuevo: tu avance quedó guardado y retomas donde ibas.',
+        titulo: 'Tu sesión venció',
+        mensaje: 'Ingresa de nuevo: tu avance quedó guardado y retomas donde ibas. Si estabas radicando, tu solicitud ya está creada: no la radiques de nuevo.',
+        autoCierreMs: 15000,
       });
     }
   }

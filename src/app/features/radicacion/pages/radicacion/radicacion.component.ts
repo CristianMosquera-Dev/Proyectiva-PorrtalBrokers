@@ -261,7 +261,7 @@ export class RadicacionComponent {
   /** Radicado devuelto por el backend tras un envío exitoso (Req 10, 11). */
   protected readonly radicado = signal<string | null>(null);
   /** Radicación ya creada que aún no llegó al área (falló la carga o el envío): el reintento la reutiliza. */
-  private readonly radicadoPendiente = signal<string | null>(null);
+  protected readonly radicadoPendiente = signal<string | null>(null);
   /** Se volvió a la pantalla (p. ej. desde Contratos): los archivos no se conservan y hay que adjuntarlos de nuevo. */
   protected readonly readjuntarDocumentos = signal(false);
 

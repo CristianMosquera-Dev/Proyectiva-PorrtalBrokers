@@ -18,6 +18,11 @@
   </app-page-header>
   @if (!radicado()) {
     <!-- Guardado automático: el broker sabe que no pierde su avance ni se le cierra la sesión mientras diligencia. -->
+    @if (radicadoPendiente(); as creada) {
+      <app-alert-banner variante="warning" [titulo]="'Tu solicitud ' + creada + ' ya está creada'" icono="assignment_turned_in">
+        Vuelve a adjuntar los documentos y envía: no la radiques de nuevo. Si el problema continúa, escribe a soporte indicando el código {{ creada }}.
+      </app-alert-banner>
+    }
     @if (retomado()) {
       <app-alert-banner variante="success" titulo="Retomaste tu solicitud de póliza" icono="history">
         Recuperamos los datos que llevabas. Por seguridad los archivos no se guardan: vuelve a cargar el contrato firmado y los documentos. Si prefieres empezar otro, usa «Empezar desde cero».

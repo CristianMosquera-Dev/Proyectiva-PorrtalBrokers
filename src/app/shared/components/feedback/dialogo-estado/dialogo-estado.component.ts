@@ -120,14 +120,29 @@ export class DialogoEstadoComponent {
 
   @HostListener('document:keydown.escape')
   protected onEscape(): void {
-    if (this.abierto() && this.cierrePorEsc()) {
+    if (!this.abierto()) {
+      return;
+    }
+    if (this.cierrePorEsc()) {
       this.cerrar.emit();
+    } else {
+      this.enfocarPrincipal();
     }
   }
 
   protected onFondo(): void {
     if (this.cierrePorFondo()) {
       this.cerrar.emit();
+    } else {
+      this.enfocarPrincipal();
+    }
+  }
+
+  /** Si el aviso no se puede cerrar con Esc o el fondo, el foco vuelve a la acción principal (no se va al body). */
+  private enfocarPrincipal(): void {
+    const panel = this.panel()?.nativeElement;
+    if (panel) {
+      this.botones(panel).at(-1)?.focus();
     }
   }
 

@@ -98,12 +98,14 @@ describe('mensajeErrorIntegracion', () => {
     it('con solicitud creada: dice la etapa, que no radique de nuevo, cómo reintentar y el código para soporte', () => {
       const docs = mensajeErrorEnvioRadicacion({ causa: 'bloqueo' }, 'BR-ABC123', 'documentos');
       expect(docs.titulo).toContain('faltan los documentos');
-      expect(docs.mensaje).toContain('BR-ABC123 quedó creada');
+      expect(docs.mensaje).toContain('Tu solicitud quedó creada');
+      expect(docs.mensaje).not.toContain('BR-ABC123');
       expect(docs.mensaje).toContain('No pudimos subir los documentos');
       expect(docs.mensaje).toContain('No la radiques de nuevo');
       expect(docs.mensaje).toContain('«Reintentar envío»');
       expect(docs.reintentable).toBe(true);
-      expect(docs.mensaje).toContain('escribe a soporte indicando el código BR-ABC123');
+      expect(docs.mensaje).toContain('escribe a soporte indicando el código de tu solicitud');
+      expect(docs.codigo).toBe('BR-ABC123');
       expect(docs.mensaje).not.toContain(GENERICO_ANTERIOR);
     });
 
@@ -122,7 +124,7 @@ describe('mensajeErrorIntegracion', () => {
 
     it('con sesión vencida pide iniciar sesión y retomar la solicitud, sin ofrecer reintento', () => {
       const m = mensajeErrorEnvioRadicacion(err(401), 'BR-ABC123', 'documentos');
-      expect(m.mensaje).toContain('Inicia sesión y retoma tu solicitud BR-ABC123');
+      expect(m.mensaje).toContain('Inicia sesión y retoma tu solicitud');
       expect(m.mensaje).toContain('tu avance se conserva');
       expect(m.mensaje).toContain('No la radiques de nuevo');
       expect(m.reintentable).toBe(false);

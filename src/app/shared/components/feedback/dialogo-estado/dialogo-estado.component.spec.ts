@@ -140,5 +140,7 @@ describe('DialogoEstadoComponent', () => {
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
     (el.querySelector('.de__fondo') as HTMLElement).click();
     expect(cerrado).toBe(false);
+    // El foco vuelve a la acción principal en lugar de irse al body.
+    expect(document.activeElement).toBe(boton('Reintentar'));
   });
 });

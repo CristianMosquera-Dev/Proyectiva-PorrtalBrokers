@@ -159,7 +159,7 @@ export function mensajeErrorEnvioRadicacion(
     ? 'Los documentos se cargaron, pero la solicitud no alcanzó a llegar al área.'
     : 'No pudimos subir los documentos.';
   const quehacer = sesionVencida
-    ? `Inicia sesión y retoma tu solicitud ${codigo} desde Solicitar póliza; tu avance se conserva. No la radiques de nuevo.`
+    ? 'Inicia sesión y retoma tu solicitud desde Solicitar póliza: ya está creada y tu avance se conserva. No la radiques de nuevo.'
     : reintentable
       ? 'No la radiques de nuevo: pulsa «Reintentar envío» y se reenvía a esta misma solicitud.'
       : 'Corrige lo indicado y pulsa «Confirmar y enviar»: se reenvía a esta misma solicitud, no la radiques de nuevo.';
@@ -168,10 +168,10 @@ export function mensajeErrorEnvioRadicacion(
       ? 'Tu solicitud quedó creada, pero no llegó al área'
       : 'Tu solicitud quedó creada, pero faltan los documentos',
     mensaje: [
-      `La solicitud ${codigo} quedó creada. ${queFallo}`,
+      `Tu solicitud quedó creada. ${queFallo}`,
       motivo,
       quehacer,
-      `Si el problema continúa, escribe a soporte indicando el código ${codigo}.`,
+      'Si el problema continúa, escribe a soporte indicando el código de tu solicitud.',
     ].join('\n\n'),
     codigo,
     reintentable,
