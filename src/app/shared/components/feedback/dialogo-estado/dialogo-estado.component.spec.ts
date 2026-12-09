@@ -31,7 +31,7 @@ describe('DialogoEstadoComponent', () => {
     // Given / When
     abrir();
     // Then
-    const dialogo = el.querySelector('[role="dialog"]');
+    const dialogo = el.querySelector('[role="alertdialog"], [role="dialog"]');
     expect(dialogo?.getAttribute('aria-modal')).toBe('true');
     expect(el.textContent).toContain('Algo falló');
     expect(document.activeElement).toBe(boton('Reintentar'));
@@ -107,5 +107,38 @@ describe('DialogoEstadoComponent', () => {
     fixture.detectChanges();
     // Then
     expect(el.querySelector('app-confeti')).toBeNull();
+  });
+
+  it('un error usa rol alertdialog y un aviso informativo sigue siendo dialog', () => {
+    abrir();
+    expect(el.querySelector('[role="alertdialog"]')).not.toBeNull();
+    fixture.componentRef.setInput('variante', 'info');
+    fixture.detectChanges();
+    expect(el.querySelector('[role="dialog"]')).not.toBeNull();
+    expect(el.querySelector('[role="alertdialog"]')).toBeNull();
+  });
+
+  it('muestra el código aparte, seleccionable, y lo copia con el botón', async () => {
+    const escribir = jest.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText: escribir }, configurable: true });
+    abrir({ codigo: 'BR-ABC123' });
+    expect(el.querySelector('.de__codigo-valor')?.textContent).toContain('BR-ABC123');
+    boton('Copiar código').click();
+    await Promise.resolve();
+    expect(escribir).toHaveBeenCalledWith('BR-ABC123');
+  });
+
+  it('sin código no pinta el bloque del código', () => {
+    abrir();
+    expect(el.querySelector('.de__codigo')).toBeNull();
+  });
+
+  it('con cierre por Esc y por fondo desactivados no se cierra por accidente', () => {
+    abrir({ cierrePorEsc: false, cierrePorFondo: false });
+    let cerrado = false;
+    fixture.componentInstance.cerrar.subscribe(() => (cerrado = true));
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    (el.querySelector('.de__fondo') as HTMLElement).click();
+    expect(cerrado).toBe(false);
   });
 });

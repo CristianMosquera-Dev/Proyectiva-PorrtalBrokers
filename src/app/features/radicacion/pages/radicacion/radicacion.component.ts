@@ -2,7 +2,7 @@ import { consultaSarlaftHabilitada } from '../../../../core/util/sarlaft';
 import { CtlValidacionComponent } from '../../../contrato/components/ctl-validacion/ctl-validacion.component';
 import { huellaArchivo, tipoConMismaHuella } from '../../../../shared/util/huella-archivo';
 import { abrirFormularioSarlaft } from '../../../../core/util/sarlaft-enlace';
-import { concat, map, of, switchMap, toArray, type Observable } from 'rxjs';
+import { concat, defer, map, of, switchMap, tap, toArray, type Observable } from 'rxjs';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -252,6 +252,8 @@ export class RadicacionComponent {
 
   /** Archivos elegidos (en memoria): se suben al radicar; el borrador solo guarda sus nombres. */
   private readonly archivos = new Map<TipoDocumentoRadicacion, File>();
+  /** Documentos ya subidos a la radicación pendiente: el reintento no los vuelve a subir. */
+  private readonly subidos = new Set<TipoDocumentoRadicacion>();
   /** Huella del contenido por documento: avisa antes de subir el mismo archivo en dos documentos. */
   private readonly huellas = new Map<string, string>();
   private readonly tiposValidos = signal<ReadonlySet<TipoDocumentoRadicacion>>(new Set());
@@ -627,6 +629,7 @@ export class RadicacionComponent {
     // Sin los archivos no hay documentos válidos: se marcan para adjuntar de nuevo (antes se mostraban como
     // cargados y el envío creaba la radicación sin documentos → 422 documentos_incompletos en el Warehouse).
     this.archivos.clear();
+    this.subidos.clear();
     this.huellas.clear();
     this.archivosCargados.set({});
     this.tiposValidos.set(new Set());
@@ -836,6 +839,7 @@ export class RadicacionComponent {
     }
 
     this.archivos.set(tipo, evento.archivo);
+    this.subidos.delete(tipo);
     this.archivosCargados.update((actual) => ({
       ...actual,
       [tipo]: evento.archivo.name,
@@ -861,6 +865,7 @@ export class RadicacionComponent {
     }
     this.huellas.delete(tipo);
     this.archivos.delete(tipo);
+    this.subidos.delete(tipo);
     this.archivosCargados.update(({ [tipo]: _quitado, ...resto }) => resto);
     this.tiposValidos.update((actual) => {
       const siguiente = new Set(actual);
@@ -1013,6 +1018,7 @@ export class RadicacionComponent {
     // Radica, sube cada documento y envía al área (fila en el Warehouse en "Pendiente Validación Documental").
     let codigo = '';
     let etapa: EtapaEnvio = 'creacion';
+    let tipoEnCurso = '';
     const pendiente = this.radicadoPendiente();
     const creacion$: Observable<{ readonly radicado: string }> = pendiente
       ? of({ radicado: pendiente })
@@ -1024,8 +1030,12 @@ export class RadicacionComponent {
           etapa = 'documentos';
           // Si la carga o el envío fallan, el reintento sube los documentos a ESTA radicación (no crea otra).
           this.radicadoPendiente.set(codigo);
-          const tipos = this.cargadosValidos().filter((t) => this.archivos.has(t));
-          return concat(...tipos.map((t) => this.radicacionService.subirDocumento(codigo, t, this.archivos.get(t)!))).pipe(
+          // Solo se suben los que faltan: en un reintento los ya cargados no se repiten.
+          const tipos = this.cargadosValidos().filter((t) => this.archivos.has(t) && !this.subidos.has(t));
+          return concat(...tipos.map((t) => defer(() => {
+            tipoEnCurso = t;
+            return this.radicacionService.subirDocumento(codigo, t, this.archivos.get(t)!);
+          }).pipe(tap(() => this.subidos.add(t))))).pipe(
             toArray(),
             switchMap(() => {
               etapa = 'envio';
@@ -1035,25 +1045,25 @@ export class RadicacionComponent {
         }),
       )
       .subscribe({
-      next: () => {
-        this.enviando.set(false);
-        // Radicada y enviada al área: el borrador (cotización, contrato y formulario) ya no aplica.
-        this.nuevaRadicacion();
-        this.radicado.set(codigo);
-        this.feedback.exito({
-          titulo: '¡Radicación enviada!',
-          mensaje: `Tu radicado es ${codigo}. El equipo revisará la documentación y verás el avance en Seguimiento.`,
-          acciones: { confirmar: 'Entendido' },
-        });
-      },
+      next: () => this.terminarRadicacion(codigo),
       error: (err: unknown) => {
-        // Se conserva el formulario. Si la solicitud ya quedó creada se dice en qué etapa se cortó, que no se radique
-        // de nuevo y cómo reintentar (reutiliza el radicado); nunca se muestra detalle técnico.
-        const aviso = mensajeErrorEnvioRadicacion(err, codigo, etapa);
+        // Si el área ya había recibido el envío (la respuesta se perdió) el reintento recibe 409 sin campos: no es un
+        // fallo, la solicitud está enviada.
+        if (etapa === 'envio' && (err as { status?: number } | null)?.status === 409 &&
+            !((err as { error?: { fields?: unknown[] } } | null)?.error?.fields?.length)) {
+          this.terminarRadicacion(codigo);
+          return;
+        }
+        // Se conserva el formulario. Si la solicitud ya quedó creada se dice en qué etapa se cortó, que no se radique de
+        // nuevo y cómo continuar; el código queda visible y el aviso no se cierra por accidente (Esc o clic afuera).
+        const documento = String(this.documentosCatalogo.find((d) => d.codigo === tipoEnCurso)?.descripcion ?? '');
+        const aviso = mensajeErrorEnvioRadicacion(err, codigo, etapa, documento);
         this.enviando.set(false);
         this.feedback.error({
           titulo: aviso.titulo,
           mensaje: aviso.mensaje,
+          codigo: aviso.codigo,
+          ...(aviso.codigo ? { cierrePorEsc: false, cierrePorFondo: false } : {}),
           // «Reintentar envío» solo cuando repetir la acción puede resolverlo; reutiliza el mismo radicado.
           ...(aviso.reintentable ? { acciones: { confirmar: 'Cerrar', reintentar: 'Reintentar envío' } } : {}),
           alResolver: (resultado) => {
@@ -1061,6 +1071,18 @@ export class RadicacionComponent {
           },
         });
       },
+    });
+  }
+
+  /** Radicada y enviada al área: el borrador (cotización, contrato y formulario) ya no aplica. */
+  private terminarRadicacion(codigo: string): void {
+    this.enviando.set(false);
+    this.nuevaRadicacion();
+    this.radicado.set(codigo);
+    this.feedback.exito({
+      titulo: '¡Radicación enviada!',
+      mensaje: `Tu radicado es ${codigo}. El equipo revisará la documentación y verás el avance en Seguimiento.`,
+      acciones: { confirmar: 'Entendido' },
     });
   }
 

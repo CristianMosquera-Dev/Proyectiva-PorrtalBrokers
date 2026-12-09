@@ -27,7 +27,8 @@ export function mensajeErrorIntegracion(error: unknown): string {
     return 'El portal tardó demasiado en responder. Revisa tu conexión e inténtalo de nuevo.';
   }
   if (e?.causa === 'sin_conexion' || (status === 0 && e?.causa !== 'inesperado')) {
-    return 'No hay conexión con el portal. Revisa tu internet e inténtalo de nuevo.';
+    // Un filtro de seguridad puede cortar la petición sin respuesta legible (status 0): no se afirma que sea el internet.
+    return 'No pudimos conectar con el portal. Puede ser tu internet o un filtro de seguridad. Intenta de nuevo; si sigue, prueba desde otra red o escribe a soporte.';
   }
   if (e?.causa === 'inesperado') {
     return 'Ocurrió un error inesperado en el portal. Recarga la página e inténtalo de nuevo; si continúa, avisa a soporte.';
@@ -105,38 +106,74 @@ export function esErrorReintentable(error: unknown): boolean {
   return status === 0 || status === 408 || status === 429 || status >= 500;
 }
 
+/** Errores en los que el problema es un archivo concreto (el aviso nombra el documento). */
+function esErrorDeArchivo(e: { status?: number; error?: { fields?: unknown } } | null): boolean {
+  const fields = Array.isArray(e?.error?.fields) ? (e?.error?.fields as unknown[]).map(String) : [];
+  return e?.status === 413 || e?.status === 415 || ((e?.status === 400 || e?.status === 422 || e?.status === 409) && fields.some((f) => f === 'archivo' || f === 'documentoDuplicado'));
+}
+
+/** Aviso del cierre de la radicación. `codigo` se muestra aparte, visible y copiable, para que no se pierda. */
+export interface AvisoEnvioRadicacion {
+  readonly titulo: string;
+  readonly mensaje: string;
+  /** Código de la solicitud ya creada (vacío si no se alcanzó a crear). */
+  readonly codigo: string;
+  readonly reintentable: boolean;
+}
+
 /**
- * Aviso para el broker cuando falla la radicación. Si la solicitud ya se creó (hay `codigo`), dice en qué etapa
- * se cortó, que NO debe radicarla de nuevo, cómo reintentar (el envío reutiliza el mismo radicado) y qué hacer si
- * persiste. Si aún no se creó, solo explica el motivo. `reintentable` indica si la pantalla debe mostrar el botón
- * «Reintentar envío».
+ * Aviso para el broker cuando falla la radicación, en bloques (qué pasó / qué hacer / soporte). Si la solicitud ya se
+ * creó (hay `codigo`) dice en qué etapa se cortó, que NO debe radicarla de nuevo y cómo continuar (el envío reutiliza
+ * el mismo radicado). Si no se alcanzó a crear pero el fallo pudo ocurrir después de que el servidor la creara
+ * (conexión, tiempo, 5xx), pide revisar Seguimiento antes de volver a intentar. `documento` es el nombre legible del
+ * archivo que se estaba subiendo, para señalarlo cuando el problema es ese archivo.
  */
 export function mensajeErrorEnvioRadicacion(
   error: unknown,
   codigo: string,
   etapa: EtapaEnvio,
-): { readonly titulo: string; readonly mensaje: string; readonly reintentable: boolean } {
-  const motivo = mensajeErrorIntegracion(error);
+  documento = '',
+): AvisoEnvioRadicacion {
+  const e = error as { status?: number; causa?: CausaError; error?: { fields?: unknown } } | null;
   const reintentable = esErrorReintentable(error);
+  const sesionVencida = e?.status === 401;
+  const delArchivo = etapa === 'documentos' && !!documento && esErrorDeArchivo(e);
+  const motivo = (delArchivo ? `Documento «${documento}»: ` : '') + mensajeErrorIntegracion(error);
+
   if (!codigo) {
+    const pudoCrearse = etapa === 'creacion' && reintentable;
     return {
       titulo: 'No se pudo radicar',
-      mensaje: `${motivo} Tu información sigue en pantalla.`,
+      mensaje: [
+        motivo,
+        pudoCrearse
+          ? 'Antes de volver a intentar, revisa en Seguimiento que la solicitud no se haya creado. Tu información sigue en pantalla.'
+          : 'Tu información sigue en pantalla.',
+      ].join('\n\n'),
+      codigo: '',
       reintentable,
     };
   }
-  const reintento = reintentable
-    ? 'No la radiques de nuevo: pulsa «Reintentar envío» y se reenvía a esta misma solicitud.'
-    : 'Corrige lo indicado y pulsa «Confirmar y enviar»: se reenvía a esta misma solicitud, no la radiques de nuevo.';
-  const soporte = `Si el problema continúa, escribe a soporte indicando el código ${codigo}.`;
+
   const queFallo = etapa === 'envio'
     ? 'Los documentos se cargaron, pero la solicitud no alcanzó a llegar al área.'
     : 'No pudimos subir los documentos.';
+  const quehacer = sesionVencida
+    ? `Inicia sesión y retoma tu solicitud ${codigo} desde Solicitar póliza; tu avance se conserva. No la radiques de nuevo.`
+    : reintentable
+      ? 'No la radiques de nuevo: pulsa «Reintentar envío» y se reenvía a esta misma solicitud.'
+      : 'Corrige lo indicado y pulsa «Confirmar y enviar»: se reenvía a esta misma solicitud, no la radiques de nuevo.';
   return {
     titulo: etapa === 'envio'
       ? 'Tu solicitud quedó creada, pero no llegó al área'
       : 'Tu solicitud quedó creada, pero faltan los documentos',
-    mensaje: `La solicitud ${codigo} quedó creada. ${queFallo} ${motivo} ${reintento} ${soporte}`,
+    mensaje: [
+      `La solicitud ${codigo} quedó creada. ${queFallo}`,
+      motivo,
+      quehacer,
+      `Si el problema continúa, escribe a soporte indicando el código ${codigo}.`,
+    ].join('\n\n'),
+    codigo,
     reintentable,
   };
 }

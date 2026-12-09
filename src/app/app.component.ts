@@ -29,6 +29,7 @@ import { FeedbackService } from './shared/services/feedback/feedback.service';
       [variante]="d?.variante ?? 'info'"
       [titulo]="d?.titulo ?? ''"
       [mensaje]="d?.mensaje ?? ''"
+      [codigo]="d?.codigo ?? ''"
       [acciones]="d?.acciones ?? {}"
       [cierrePorEsc]="d?.cierrePorEsc ?? true"
       [cierrePorFondo]="d?.cierrePorFondo ?? true"

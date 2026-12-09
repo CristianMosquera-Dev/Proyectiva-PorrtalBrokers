@@ -31,6 +31,8 @@ export interface OpcionesDialogo {
   readonly acciones?: ConfiguracionAcciones;
   readonly cierrePorEsc?: boolean;
   readonly cierrePorFondo?: boolean;
+  /** Código que el usuario debe conservar (p. ej. el de una solicitud): se muestra aparte, seleccionable y copiable. */
+  readonly codigo?: string;
   /** Auto-cierre en milisegundos (> 0). Si se omite, no hay auto-cierre. */
   readonly autoCierreMs?: number;
   /** Se invoca una vez cuando el diálogo termina. */
@@ -61,6 +63,7 @@ export interface EstadoDialogo {
   readonly acciones: ConfiguracionAcciones;
   readonly cierrePorEsc: boolean;
   readonly cierrePorFondo: boolean;
+  readonly codigo: string;
 }
 
 /** Estado de la carga activa. */

@@ -7,6 +7,7 @@ import {
   effect,
   input,
   output,
+  signal,
   viewChild,
 } from '@angular/core';
 
@@ -36,7 +37,7 @@ import { ICONO_VARIANTE, type ConfiguracionAcciones, type VarianteResultado } fr
         <section
           #panel
           [class]="'de de--' + variante()"
-          role="dialog"
+          [attr.role]="variante() === 'error' ? 'alertdialog' : 'dialog'"
           aria-modal="true"
           aria-labelledby="de-titulo"
           aria-describedby="de-mensaje"
@@ -48,6 +49,15 @@ import { ICONO_VARIANTE, type ConfiguracionAcciones, type VarianteResultado } fr
           </span>
           <h2 id="de-titulo" class="de__titulo">{{ titulo() }}</h2>
           <p id="de-mensaje" class="de__mensaje">{{ mensaje() }}</p>
+          @if (codigo()) {
+            <div class="de__codigo">
+              <span class="de__codigo-etiqueta">Código de tu solicitud</span>
+              <strong class="de__codigo-valor">{{ codigo() }}</strong>
+              <app-boton variante="ghost" icono="content_copy" (clicked)="copiarCodigo()">
+                {{ copiado() ? 'Copiado' : 'Copiar código' }}
+              </app-boton>
+            </div>
+          }
           <div class="de__acciones">
             @if (acciones().cancelar; as texto) {
               <app-boton variante="ghost" (clicked)="cancelar.emit()">{{ texto }}</app-boton>
@@ -71,6 +81,7 @@ export class DialogoEstadoComponent {
   readonly variante = input<VarianteResultado>('info');
   readonly titulo = input('');
   readonly mensaje = input('');
+  readonly codigo = input('');
   readonly acciones = input<ConfiguracionAcciones>({ confirmar: 'Entendido' });
   readonly cierrePorEsc = input(true);
   readonly cierrePorFondo = input(true);
@@ -81,6 +92,15 @@ export class DialogoEstadoComponent {
   readonly cerrar = output<void>();
 
   protected readonly icono = computed(() => ICONO_VARIANTE[this.variante()]);
+  protected readonly copiado = signal(false);
+
+  /** Copia el código al portapapeles; si el navegador no lo permite, queda seleccionable para copiarlo a mano. */
+  protected copiarCodigo(): void {
+    void navigator.clipboard?.writeText(this.codigo()).then(() => {
+      this.copiado.set(true);
+      setTimeout(() => this.copiado.set(false), 2000);
+    }, () => undefined);
+  }
   private readonly panel = viewChild<ElementRef<HTMLElement>>('panel');
   private focoPrevio: HTMLElement | null = null;
 

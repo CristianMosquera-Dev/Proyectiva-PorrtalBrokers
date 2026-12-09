@@ -24,7 +24,7 @@ export interface ErrorPortal {
 }
 
 /** Códigos con los que un filtro de red (p. ej. Cloudflare) corta la petición con una página HTML en lugar de JSON. */
-const ESTADOS_DE_BLOQUEO = [401, 403, 404, 429];
+const ESTADOS_DE_BLOQUEO = [403, 404, 429];
 const PAGINA_DE_BLOQUEO = /<\s*(!doctype|html)|cloudflare|acceso denegado|access denied/i;
 
 /**

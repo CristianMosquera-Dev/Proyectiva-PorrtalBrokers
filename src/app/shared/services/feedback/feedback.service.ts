@@ -119,6 +119,7 @@ export class FeedbackService {
       acciones: o.acciones ?? { confirmar: 'Entendido' },
       cierrePorEsc: o.cierrePorEsc ?? true,
       cierrePorFondo: o.cierrePorFondo ?? true,
+      codigo: o.codigo ?? '',
     });
     if (o.autoCierreMs) {
       this.programar(id, o.autoCierreMs);

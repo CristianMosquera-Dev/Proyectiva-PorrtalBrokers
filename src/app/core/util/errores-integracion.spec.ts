@@ -38,11 +38,11 @@ describe('mensajeErrorIntegracion', () => {
 
   it('distingue cada causa que no viene del backend', () => {
     expect(mensajeErrorIntegracion({ status: 0, causa: 'bloqueo' })).toContain('bloqueó la conexión');
-    expect(mensajeErrorIntegracion({ status: 0, causa: 'sin_conexion' })).toContain('No hay conexión');
+    expect(mensajeErrorIntegracion({ status: 0, causa: 'sin_conexion' })).toContain('No pudimos conectar con el portal');
     expect(mensajeErrorIntegracion({ causa: 'tiempo_agotado' })).toContain('tardó demasiado');
     expect(mensajeErrorIntegracion({ causa: 'inesperado' })).toContain('error inesperado');
     expect(mensajeErrorIntegracion(err(504))).toContain('tardó demasiado');
-    expect(mensajeErrorIntegracion(err(0))).toContain('No hay conexión');
+    expect(mensajeErrorIntegracion(err(0))).toContain('No pudimos conectar con el portal');
   });
 
   it('separa los estados HTTP frecuentes', () => {
@@ -67,6 +67,12 @@ describe('mensajeErrorIntegracion', () => {
       expect(JSON.stringify(e)).not.toContain('Acceso denegado');
       expect(normalizarError(http(403, 'Access denied by Cloudflare')).causa).toBe('bloqueo');
       expect(normalizarError(http(404, 'x', new HttpHeaders({ 'content-type': 'text/html' }))).causa).toBe('bloqueo');
+    });
+
+    it('un 401 con HTML es sesión vencida, no bloqueo', () => {
+      const e = normalizarError(http(401, '<html>login</html>'));
+      expect(e.causa).toBeUndefined();
+      expect(mensajeErrorIntegracion(e)).toContain('sesión venció');
     });
 
     it('un 404 o 403 con el JSON del backend NO es bloqueo', () => {
@@ -101,6 +107,35 @@ describe('mensajeErrorIntegracion', () => {
       expect(docs.mensaje).not.toContain(GENERICO_ANTERIOR);
     });
 
+    it('parte el aviso en bloques y devuelve el código aparte para mostrarlo y copiarlo', () => {
+      const m = mensajeErrorEnvioRadicacion(err(500), 'BR-ABC123', 'documentos');
+      expect(m.codigo).toBe('BR-ABC123');
+      expect(m.mensaje.split('\n\n').length).toBe(4);
+    });
+
+    it('si el problema es un archivo, nombra el documento', () => {
+      const m = mensajeErrorEnvioRadicacion(err(413), 'BR-ABC123', 'documentos', 'Cédula del inquilino');
+      expect(m.mensaje).toContain('Documento «Cédula del inquilino»: El archivo pesa');
+      const otro = mensajeErrorEnvioRadicacion(err(500), 'BR-ABC123', 'documentos', 'Cédula del inquilino');
+      expect(otro.mensaje).not.toContain('Cédula del inquilino');
+    });
+
+    it('con sesión vencida pide iniciar sesión y retomar la solicitud, sin ofrecer reintento', () => {
+      const m = mensajeErrorEnvioRadicacion(err(401), 'BR-ABC123', 'documentos');
+      expect(m.mensaje).toContain('Inicia sesión y retoma tu solicitud BR-ABC123');
+      expect(m.mensaje).toContain('tu avance se conserva');
+      expect(m.mensaje).toContain('No la radiques de nuevo');
+      expect(m.reintentable).toBe(false);
+    });
+
+    it('502 y 503 con solicitud creada mantienen el aviso de no radicar de nuevo', () => {
+      for (const s of [502, 503, 504]) {
+        const m = mensajeErrorEnvioRadicacion(err(s), 'BR-ABC123', 'envio');
+        expect(m.mensaje).toContain('No la radiques de nuevo');
+        expect(m.reintentable).toBe(true);
+      }
+    });
+
     it('si falla el envío al área lo dice aparte', () => {
       const envio = mensajeErrorEnvioRadicacion(err(500), 'BR-ABC123', 'envio');
       expect(envio.titulo).toContain('no llegó al área');
@@ -120,6 +155,15 @@ describe('mensajeErrorIntegracion', () => {
       expect(m.titulo).toBe('No se pudo radicar');
       expect(m.mensaje).not.toContain('quedó creada');
       expect(m.reintentable).toBe(true);
+    });
+
+    it('si falló la creación y pudo crearse (conexión, tiempo, 5xx) pide revisar Seguimiento antes de reintentar', () => {
+      for (const e of [err(0), { causa: 'tiempo_agotado' }, { causa: 'bloqueo' }, err(500), err(503)]) {
+        const m = mensajeErrorEnvioRadicacion(e, '', 'creacion');
+        expect(m.mensaje).toContain('revisa en Seguimiento que la solicitud no se haya creado');
+      }
+      // Un error de datos no pudo haber creado nada: no se manda a Seguimiento.
+      expect(mensajeErrorEnvioRadicacion(err(422, ['autorizacionDatos']), '', 'creacion').mensaje).not.toContain('Seguimiento');
     });
 
     it('ofrece reintentar solo cuando repetir la acción puede resolverlo', () => {
