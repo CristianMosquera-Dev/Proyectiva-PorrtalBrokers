@@ -1,6 +1,8 @@
 import { Injectable, inject } from '@angular/core';
-import { HttpClient } from '@angular/common/http';
-import { Observable } from 'rxjs';
+import { HttpBackend, HttpClient, HttpErrorResponse, HttpHeaders } from '@angular/common/http';
+import { Observable, catchError, of, switchMap, throwError, timeout } from 'rxjs';
+
+import { MENSAJE_ERROR_GENERICO, type ErrorPortal } from '../interceptors/error.interceptor';
 
 import {
   ConsultaSarlaftRadicacionRequest,
@@ -63,9 +65,36 @@ export interface NovedadesRadicacion {
   readonly canonCotizado: number | null;
 }
 
+/** Respuesta de `POST …/documentos/subida`: PUT directo al bucket o, sin bucket, el endpoint multipart de respaldo. */
+export interface SubidaDocumento {
+  readonly modo: 'directo' | 'multipart';
+  readonly url?: string;
+  readonly headers?: Readonly<Record<string, string>>;
+  readonly objeto?: string;
+}
+
+/** Tipos y tamaño que admite la subida directa; todo lo demás va por multipart, que da los mismos errores de siempre. */
+const MIMES_SUBIDA_DIRECTA = ['application/pdf', 'image/jpeg', 'image/png'];
+const TAMANO_MAXIMO_BYTES = 10 * 1024 * 1024;
+const TIEMPO_PUT_MS = 120_000;
+
+/** Fallo del PUT al bucket → causa que el catálogo de mensajes entiende (sin cuerpo ni detalle del bucket). */
+function errorDeSubidaDirecta(error: unknown): ErrorPortal {
+  if (error instanceof HttpErrorResponse) {
+    return { mensaje: MENSAJE_ERROR_GENERICO, causa: error.status === 0 ? 'sin_conexion' : 'almacenamiento' };
+  }
+  const nombre = (error as { name?: string } | null)?.name;
+  return { mensaje: MENSAJE_ERROR_GENERICO, causa: nombre === 'TimeoutError' ? 'tiempo_agotado' : 'inesperado' };
+}
+
 @Injectable({ providedIn: 'root' })
 export class RadicacionService {
   private readonly http = inject(HttpClient);
+  /**
+   * Cliente SIN interceptores para el PUT al bucket: el `Correlation-ID` y las cookies no deben viajar a Google
+   * (el CORS del bucket solo admite las cabeceras firmadas) y el bloqueo de red lo explica el aviso de radicación.
+   */
+  private readonly directo = new HttpClient(inject(HttpBackend));
   private readonly baseUrl = '/api/v1/radicaciones';
 
   /**
@@ -79,12 +108,42 @@ export class RadicacionService {
     });
   }
 
-  /** Sube un documento de la radicación (el backend valida tipo por contenido y tamaño). */
+  /**
+   * Sube un documento de la radicación. Si el navegador puede, va directo al bucket con una URL prefirmada (no pasa
+   * por Cloudflare) y el backend lo confirma con las mismas validaciones de siempre; si no hay bucket, el tipo no es
+   * el esperado o el backend es anterior, usa el endpoint multipart, que se conserva como respaldo.
+   */
   subirDocumento(codigo: string, tipo: string, archivo: File): Observable<unknown> {
-    const datos = new FormData();
-    datos.append('tipo', tipo);
-    datos.append('archivo', archivo);
-    return this.http.post(`${this.baseUrl}/${encodeURIComponent(codigo)}/documentos`, datos, { withCredentials: true });
+    const base = `${this.baseUrl}/${encodeURIComponent(codigo)}/documentos`;
+    const multipart = (): Observable<unknown> => {
+      const datos = new FormData();
+      datos.append('tipo', tipo);
+      datos.append('archivo', archivo);
+      return this.http.post(base, datos, { withCredentials: true });
+    };
+    const admiteDirecta = MIMES_SUBIDA_DIRECTA.includes(archivo.type) && archivo.size >= 1 && archivo.size <= TAMANO_MAXIMO_BYTES;
+    if (!admiteDirecta) {
+      return multipart();
+    }
+    return this.http
+      .post<SubidaDocumento>(`${base}/subida`, { tipo, nombre: archivo.name, tipoMime: archivo.type, tamano: archivo.size }, { withCredentials: true })
+      .pipe(
+        // Backend sin la ruta nueva: respaldo multipart. Cualquier otro error (400/409/422…) es el de siempre.
+        catchError((err: { status?: number }) =>
+          err?.status === 404 || err?.status === 405 ? of<SubidaDocumento>({ modo: 'multipart' }) : throwError(() => err)),
+        switchMap((subida) => (subida.modo === 'directo' && subida.url && subida.objeto
+          ? this.subirDirecto(base, tipo, archivo, subida.url, subida.headers ?? {}, subida.objeto)
+          : multipart())),
+      );
+  }
+
+  private subirDirecto(base: string, tipo: string, archivo: File, url: string,
+                       cabeceras: Readonly<Record<string, string>>, objeto: string): Observable<unknown> {
+    return this.directo.put(url, archivo, { headers: new HttpHeaders({ ...cabeceras }), responseType: 'text' }).pipe(
+      timeout({ each: TIEMPO_PUT_MS }),
+      catchError((err: unknown) => throwError(() => errorDeSubidaDirecta(err))),
+      switchMap(() => this.http.post(`${base}/confirmacion`, { tipo, nombre: archivo.name, objeto }, { withCredentials: true })),
+    );
   }
 
   /** Envía la solicitud al área: queda en el Warehouse en "Pendiente Validación Documental". */

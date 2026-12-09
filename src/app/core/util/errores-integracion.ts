@@ -1,5 +1,5 @@
 /** Causa de un fallo que no depende de lo que respondió el backend (la conexión, el tiempo o algo que se interpuso). */
-export type CausaError = 'sin_conexion' | 'bloqueo' | 'tiempo_agotado' | 'inesperado';
+export type CausaError = 'sin_conexion' | 'bloqueo' | 'tiempo_agotado' | 'almacenamiento' | 'inesperado';
 
 /** Etapa de la radicación en la que ocurrió el fallo. */
 export type EtapaEnvio = 'creacion' | 'documentos' | 'envio';
@@ -22,6 +22,9 @@ export function mensajeErrorIntegracion(error: unknown): string {
   // Fallos que no vienen de una respuesta del backend.
   if (e?.causa === 'bloqueo') {
     return 'Tu red o un filtro de seguridad bloqueó la conexión con el portal. Espera un minuto e inténtalo de nuevo; si sigue igual, prueba desde otra red o escribe a soporte.';
+  }
+  if (e?.causa === 'almacenamiento') {
+    return 'No pudimos cargar el archivo al almacenamiento seguro. Inténtalo de nuevo; si sigue, avisa a soporte.';
   }
   if (e?.causa === 'tiempo_agotado' || status === 408 || status === 504) {
     return 'El portal tardó demasiado en responder. Revisa tu conexión e inténtalo de nuevo.';

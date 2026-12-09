@@ -41,6 +41,7 @@ describe('mensajeErrorIntegracion', () => {
     expect(mensajeErrorIntegracion({ status: 0, causa: 'sin_conexion' })).toContain('No pudimos conectar con el portal');
     expect(mensajeErrorIntegracion({ causa: 'tiempo_agotado' })).toContain('tardó demasiado');
     expect(mensajeErrorIntegracion({ causa: 'inesperado' })).toContain('error inesperado');
+    expect(mensajeErrorIntegracion({ causa: 'almacenamiento' })).toContain('almacenamiento seguro');
     expect(mensajeErrorIntegracion(err(504))).toContain('tardó demasiado');
     expect(mensajeErrorIntegracion(err(0))).toContain('No pudimos conectar con el portal');
   });
