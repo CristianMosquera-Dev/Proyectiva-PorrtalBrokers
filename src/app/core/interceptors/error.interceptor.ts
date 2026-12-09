@@ -2,6 +2,7 @@ import { HttpErrorResponse, HttpInterceptorFn } from '@angular/common/http';
 import { inject } from '@angular/core';
 import { Router } from '@angular/router';
 import { catchError, throwError } from 'rxjs';
+import type { CausaError } from '../util/errores-integracion';
 
 /** Mensaje genérico en español mostrado ante cualquier fallo (Req 28.5). */
 export const MENSAJE_ERROR_GENERICO = 'Algo salió mal. Intenta de nuevo.';
@@ -18,6 +19,28 @@ export interface ErrorPortal {
   readonly status?: number;
   /** Solo la lista de campos afectados del backend (nunca el motivo interno ni valores). */
   readonly error?: { readonly fields: readonly string[] };
+  /** Por qué falló cuando no fue una respuesta del backend (sin conexión, bloqueo, tiempo agotado). Sin detalle interno. */
+  readonly causa?: CausaError;
+}
+
+/** Códigos con los que un filtro de red (p. ej. Cloudflare) corta la petición con una página HTML en lugar de JSON. */
+const ESTADOS_DE_BLOQUEO = [401, 403, 404, 429];
+const PAGINA_DE_BLOQUEO = /<\s*(!doctype|html)|cloudflare|acceso denegado|access denied/i;
+
+/**
+ * Distingue el fallo que no viene del backend. Solo se mira SI el cuerpo es una página HTML o texto: nunca se
+ * conserva ni se muestra su contenido.
+ */
+function causaDe(error: unknown): CausaError | undefined {
+  if (error instanceof HttpErrorResponse) {
+    if (error.status === 0) return 'sin_conexion';
+    const cuerpo: unknown = error.error;
+    const esHtml = (typeof cuerpo === 'string' && PAGINA_DE_BLOQUEO.test(cuerpo)) ||
+      /text\/html/i.test(error.headers?.get('content-type') ?? '');
+    if (esHtml && ESTADOS_DE_BLOQUEO.includes(error.status)) return 'bloqueo';
+    return undefined;
+  }
+  return (error as { name?: string } | null)?.name === 'TimeoutError' ? 'tiempo_agotado' : 'inesperado';
 }
 
 /**
@@ -38,9 +61,10 @@ export function normalizarError(error: unknown): ErrorPortal {
       estado: error.status,
       status: error.status,
       error: { fields: Array.isArray(campos) ? campos.map(String) : [] },
+      causa: causaDe(error),
     };
   }
-  return { mensaje: MENSAJE_ERROR_GENERICO };
+  return { mensaje: MENSAJE_ERROR_GENERICO, causa: causaDe(error) };
 }
 
 /**

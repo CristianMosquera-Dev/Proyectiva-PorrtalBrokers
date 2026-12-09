@@ -28,7 +28,7 @@ import { RadicacionService } from '../../../../core/services/radicacion.service'
 import { BorradorRadicacionService } from '../../../../core/services/borrador-radicacion.service';
 import { formatearCop } from '../../../../shared/util/moneda';
 import { departamentoBloqueado } from '../../../cotizador/cobertura-ciudades';
-import { mensajeErrorIntegracion } from '../../../../core/util/errores-integracion';
+import { type EtapaEnvio, mensajeErrorEnvioRadicacion } from '../../../../core/util/errores-integracion';
 import { reglaDesdeCatalogo, validarDocumento } from '../../../../shared/validation/documento-validacion';
 import { CatalogoService } from '../../../../core/services/catalogo.service';
 import { ContratoService } from '../../../../core/services/contrato.service';
@@ -1012,6 +1012,7 @@ export class RadicacionComponent {
 
     // Radica, sube cada documento y envía al área (fila en el Warehouse en "Pendiente Validación Documental").
     let codigo = '';
+    let etapa: EtapaEnvio = 'creacion';
     const pendiente = this.radicadoPendiente();
     const creacion$: Observable<{ readonly radicado: string }> = pendiente
       ? of({ radicado: pendiente })
@@ -1020,12 +1021,16 @@ export class RadicacionComponent {
       .pipe(
         switchMap((respuesta) => {
           codigo = respuesta.radicado;
+          etapa = 'documentos';
           // Si la carga o el envío fallan, el reintento sube los documentos a ESTA radicación (no crea otra).
           this.radicadoPendiente.set(codigo);
           const tipos = this.cargadosValidos().filter((t) => this.archivos.has(t));
           return concat(...tipos.map((t) => this.radicacionService.subirDocumento(codigo, t, this.archivos.get(t)!))).pipe(
             toArray(),
-            switchMap(() => this.radicacionService.enviarAlArea(codigo)),
+            switchMap(() => {
+              etapa = 'envio';
+              return this.radicacionService.enviarAlArea(codigo);
+            }),
           );
         }),
       )
@@ -1042,15 +1047,19 @@ export class RadicacionComponent {
         });
       },
       error: (err: unknown) => {
-        // Se conserva el formulario; el mensaje orienta la corrección sin detalle técnico. Si ya quedó radicada,
-        // se informa el código: los documentos se pueden reenviar desde Seguimiento.
-        this.feedback.error({
-          titulo: 'No se pudo continuar',
-          mensaje:
-            (codigo ? `La solicitud ${codigo} quedó radicada pero aún no nos llegó: ` : '') +
-              mensajeErrorIntegracion(err),
-        });
+        // Se conserva el formulario. Si la solicitud ya quedó creada se dice en qué etapa se cortó, que no se radique
+        // de nuevo y cómo reintentar (reutiliza el radicado); nunca se muestra detalle técnico.
+        const aviso = mensajeErrorEnvioRadicacion(err, codigo, etapa);
         this.enviando.set(false);
+        this.feedback.error({
+          titulo: aviso.titulo,
+          mensaje: aviso.mensaje,
+          // «Reintentar envío» solo cuando repetir la acción puede resolverlo; reutiliza el mismo radicado.
+          ...(aviso.reintentable ? { acciones: { confirmar: 'Cerrar', reintentar: 'Reintentar envío' } } : {}),
+          alResolver: (resultado) => {
+            if (resultado === 'reintentar') this.enviar();
+          },
+        });
       },
     });
   }
