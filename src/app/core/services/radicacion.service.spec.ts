@@ -102,27 +102,58 @@ describe('RadicacionService.subirDocumento', () => {
     expect(error?.status).toBe(422);
   });
 
-  it('PUT sin respuesta (red o bloqueo): causa sin_conexión, sin confirmar y con aviso propio', () => {
+  it('PUT sin respuesta (CORS, red o bloqueo): reintenta UNA vez por multipart y no confirma', () => {
+    let resultado: unknown;
+    servicio.subirDocumento('BR-1', 'certificadoTradicion', pdf()).subscribe((r) => (resultado = r));
+    http.expectOne('/api/v1/radicaciones/BR-1/documentos/subida').flush(DIRECTO);
+    http.expectOne(DIRECTO.url).error(new ProgressEvent('error'), { status: 0 });
+
+    const multipart = http.expectOne('/api/v1/radicaciones/BR-1/documentos');
+    expect(multipart.request.body).toBeInstanceOf(FormData);
+    multipart.flush({ tipo: 'certificadoTradicion' });
+    expect(resultado).toEqual({ tipo: 'certificadoTradicion' });
+    http.expectNone('/api/v1/radicaciones/BR-1/documentos/confirmacion');
+  });
+
+  it('PUT rechazado con 403 (firma o URL vencida): también cae al multipart', () => {
+    servicio.subirDocumento('BR-1', 'certificadoTradicion', pdf()).subscribe();
+    http.expectOne('/api/v1/radicaciones/BR-1/documentos/subida').flush(DIRECTO);
+    http.expectOne(DIRECTO.url).flush('<Error><Code>ExpiredToken</Code></Error>', { status: 403, statusText: 'Forbidden' });
+    http.expectOne('/api/v1/radicaciones/BR-1/documentos').flush({});
+  });
+
+  it('si el multipart de respaldo también falla, el error es el de esa vía y no se reintenta más', () => {
     let error: unknown;
     servicio.subirDocumento('BR-1', 'certificadoTradicion', pdf()).subscribe({ error: (e) => (error = e) });
     http.expectOne('/api/v1/radicaciones/BR-1/documentos/subida').flush(DIRECTO);
     http.expectOne(DIRECTO.url).error(new ProgressEvent('error'), { status: 0 });
+    http.expectOne('/api/v1/radicaciones/BR-1/documentos').error(new ProgressEvent('error'), { status: 0 });
 
     expect((error as { causa?: string }).causa).toBe('sin_conexion');
-    expect(mensajeErrorIntegracion(error)).toContain('No pudimos conectar con el portal');
-    http.expectNone('/api/v1/radicaciones/BR-1/documentos/confirmacion');
+    http.expectNone('/api/v1/radicaciones/BR-1/documentos');
   });
 
-  it('PUT rechazado por el bucket (URL vencida, firma): causa almacenamiento sin detalle del bucket', () => {
+  it('PUT rechazado por el bucket con otro error: texto propio de almacenamiento, sin detalle del bucket ni respaldo', () => {
     let error: unknown;
     servicio.subirDocumento('BR-1', 'certificadoTradicion', pdf()).subscribe({ error: (e) => (error = e) });
     http.expectOne('/api/v1/radicaciones/BR-1/documentos/subida').flush(DIRECTO);
-    http.expectOne(DIRECTO.url).flush('<Error><Code>ExpiredToken</Code></Error>', { status: 403, statusText: 'Forbidden' });
+    http.expectOne(DIRECTO.url).flush('<Error><Code>EntityTooLarge</Code></Error>', { status: 400, statusText: 'Bad Request' });
 
     expect((error as { causa?: string }).causa).toBe('almacenamiento');
-    expect(JSON.stringify(error)).not.toContain('ExpiredToken');
+    expect(JSON.stringify(error)).not.toContain('EntityTooLarge');
     expect(mensajeErrorIntegracion(error)).toContain('almacenamiento seguro');
+    http.expectNone('/api/v1/radicaciones/BR-1/documentos');
     http.expectNone('/api/v1/radicaciones/BR-1/documentos/confirmacion');
+  });
+
+  it('/subida sin respuesta o con error del servidor (0, 500, 503) cae al multipart', () => {
+    for (const estado of [0, 500, 503]) {
+      servicio.subirDocumento('BR-1', 'certificadoTradicion', pdf()).subscribe();
+      const subida = http.expectOne('/api/v1/radicaciones/BR-1/documentos/subida');
+      if (estado === 0) subida.error(new ProgressEvent('error'), { status: 0 });
+      else subida.flush({}, { status: estado, statusText: 'Error' });
+      http.expectOne('/api/v1/radicaciones/BR-1/documentos').flush({});
+    }
   });
 
   it('la confirmación rechazada por el backend (MIME falso, duplicado) llega con su error de siempre', () => {

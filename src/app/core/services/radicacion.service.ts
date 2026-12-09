@@ -1,6 +1,6 @@
 import { Injectable, inject } from '@angular/core';
 import { HttpBackend, HttpClient, HttpErrorResponse, HttpHeaders } from '@angular/common/http';
-import { Observable, catchError, of, switchMap, throwError, timeout } from 'rxjs';
+import { Observable, catchError, map, of, switchMap, throwError, timeout } from 'rxjs';
 
 import { MENSAJE_ERROR_GENERICO, type ErrorPortal } from '../interceptors/error.interceptor';
 
@@ -81,7 +81,7 @@ const TIEMPO_PUT_MS = 120_000;
 /** Fallo del PUT al bucket → causa que el catálogo de mensajes entiende (sin cuerpo ni detalle del bucket). */
 function errorDeSubidaDirecta(error: unknown): ErrorPortal {
   if (error instanceof HttpErrorResponse) {
-    return { mensaje: MENSAJE_ERROR_GENERICO, causa: error.status === 0 ? 'sin_conexion' : 'almacenamiento' };
+    return { mensaje: MENSAJE_ERROR_GENERICO, causa: 'almacenamiento' };
   }
   const nombre = (error as { name?: string } | null)?.name;
   return { mensaje: MENSAJE_ERROR_GENERICO, causa: nombre === 'TimeoutError' ? 'tiempo_agotado' : 'inesperado' };
@@ -128,21 +128,38 @@ export class RadicacionService {
     return this.http
       .post<SubidaDocumento>(`${base}/subida`, { tipo, nombre: archivo.name, tipoMime: archivo.type, tamano: archivo.size }, { withCredentials: true })
       .pipe(
-        // Backend sin la ruta nueva: respaldo multipart. Cualquier otro error (400/409/422…) es el de siempre.
-        catchError((err: { status?: number }) =>
-          err?.status === 404 || err?.status === 405 ? of<SubidaDocumento>({ modo: 'multipart' }) : throwError(() => err)),
+        // Sin la ruta nueva (404/405), sin respuesta (0) o con error del servidor (5xx): el multipart es la ruta segura.
+        // Cualquier otro error (400/409/422…) es el de siempre y se propaga.
+        catchError((err: { status?: number }) => {
+          const s = err?.status;
+          return s === 404 || s === 405 || s === 0 || (typeof s === 'number' && s >= 500)
+            ? of<SubidaDocumento>({ modo: 'multipart' })
+            : throwError(() => err);
+        }),
         switchMap((subida) => (subida.modo === 'directo' && subida.url && subida.objeto
-          ? this.subirDirecto(base, tipo, archivo, subida.url, subida.headers ?? {}, subida.objeto)
+          ? this.subirDirecto(base, tipo, archivo, subida.url, subida.headers ?? {}, subida.objeto, multipart)
           : multipart())),
       );
   }
 
+  /**
+   * PUT directo al bucket y confirmación. Si el PUT no llega (status 0: CORS, red corporativa o extensión que bloquea
+   * storage.googleapis.com) o el bucket lo rechaza (403), se reintenta UNA vez por el multipart de siempre: el broker no
+   * queda sin poder subir. Los temporales huérfanos los limpia el lifecycle de tmp/.
+   */
   private subirDirecto(base: string, tipo: string, archivo: File, url: string,
-                       cabeceras: Readonly<Record<string, string>>, objeto: string): Observable<unknown> {
+                       cabeceras: Readonly<Record<string, string>>, objeto: string,
+                       respaldo: () => Observable<unknown>): Observable<unknown> {
     return this.directo.put(url, archivo, { headers: new HttpHeaders({ ...cabeceras }), responseType: 'text' }).pipe(
       timeout({ each: TIEMPO_PUT_MS }),
-      catchError((err: unknown) => throwError(() => errorDeSubidaDirecta(err))),
-      switchMap(() => this.http.post(`${base}/confirmacion`, { tipo, nombre: archivo.name, objeto }, { withCredentials: true })),
+      map(() => true),
+      catchError((err: unknown) =>
+        err instanceof HttpErrorResponse && (err.status === 0 || err.status === 403)
+          ? of(false)
+          : throwError(() => errorDeSubidaDirecta(err))),
+      switchMap((subido) => (subido
+        ? this.http.post(`${base}/confirmacion`, { tipo, nombre: archivo.name, objeto }, { withCredentials: true })
+        : respaldo())),
     );
   }
 
