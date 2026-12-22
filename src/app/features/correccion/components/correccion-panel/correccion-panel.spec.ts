@@ -1,4 +1,4 @@
-import { agruparDocumentos, estadoDocumento } from './correccion-panel.component';
+import { agruparDocumentos, esAdicional, estadoDocumento } from './correccion-panel.component';
 
 describe('estadoDocumento (corrección de documentos)', () => {
   const EL = '18 nov 2026, 3:05 p. m.';
@@ -43,5 +43,15 @@ describe('agruparDocumentos (corrección de documentos)', () => {
       ['Documentos del propietario', ['cedulaPropietario', 'formularioSarlaft']],
       ['Documentos del inmueble y el contrato', ['contratoArrendamientoFirmado']],
     ]);
+  });
+
+  it('Given que el área pidió un documento fuera del catálogo, When se agrupa, Then va primero en «adicionales que pidió el área»', () => {
+    expect(titulos(['cedulaPropietario', 'adicionalCertificadoLaboral', 'certificadoTradicion'])).toEqual([
+      ['Documentos adicionales que pidió el área', ['adicionalCertificadoLaboral']],
+      ['Documentos del propietario', ['cedulaPropietario']],
+      ['Documentos del inmueble y el contrato', ['certificadoTradicion']],
+    ]);
+    expect(esAdicional('adicionalCertificadoLaboral')).toBe(true);
+    expect(esAdicional('cedulaPropietario')).toBe(false);
   });
 });

@@ -545,7 +545,7 @@ export class ContratoComponent {
   /** Lo que falta para avanzar (o generar en el último paso), con el nombre del campo. */
   protected readonly pendientes = computed(() => [
     ...pendientesDelPaso(this.pasoActual(), this.estado()),
-    ...(this.pasoActual() === ULTIMO_PASO ? pendientesDeudores(this.deudoresValidos()) : []),
+    ...(this.pasoActual() === ULTIMO_PASO ? pendientesDeudores(this.deudoresDelContrato()) : []),
     ...(this.pasoActual() === 0 || this.pasoActual() === ULTIMO_PASO ? pendientesCoarrendadores(this.coarrendadores()) : []),
     ...(this.pasoActual() === ULTIMO_PASO && this.deudoresExceden() ? ['Máximo dos deudores solidarios: quita los que sobren'] : []),
   ]);
@@ -568,7 +568,7 @@ export class ContratoComponent {
 
   /** Habilitación de "Generar contrato": todos los pasos válidos (Req 30.7). */
   protected readonly generacionHabilitada = computed(
-    () => puedeGenerar(this.estado()) && !this.deudoresExceden() && pendientesDeudores(this.deudoresValidos()).length === 0
+    () => puedeGenerar(this.estado()) && !this.deudoresExceden() && pendientesDeudores(this.deudoresDelContrato()).length === 0
       && pendientesCoarrendadores(this.coarrendadores()).length === 0,
   );
 
@@ -723,8 +723,28 @@ export class ContratoComponent {
   /** La plantilla del contrato tiene espacio para dos deudores: si hay más, el broker descarta los que sobren. */
   protected readonly deudoresExceden = computed(() => this.deudores().length > 2);
 
-  protected editarDeudor(i: number, campo: Exclude<keyof DeudorSolidario, 'tipoIdentificacion' | 'numeroIdentificacion'>, valor: string): void {
-    this.deudores.update((lista) => lista.map((d, j) => (j === i ? { ...d, [campo]: valor } : d)));
+  protected editarDeudor(i: number, campo: Exclude<keyof DeudorSolidario, 'manual'>, valor: string): void {
+    // El documento de los deudores del estudio o del contrato leído no se cambia; el de los agregados a mano sí.
+    this.deudores.update((lista) => lista.map((d, j) => (j === i && (d.manual || (campo !== 'tipoIdentificacion' && campo !== 'numeroIdentificacion'))
+      ? { ...d, [campo]: valor } : d)));
+  }
+
+  /** El broker agrega un deudor solidario a mano (máximo dos en la plantilla). */
+  protected agregarDeudor(): void {
+    if (this.deudores().length >= 2) return;
+    this.deudores.update((lista) => [...lista, {
+      nombres: '', apellidos: '', tipoIdentificacion: 'CC', numeroIdentificacion: '', ciudadExpedicion: '',
+      direccionNotificacion: '', telefono: '', correo: '', manual: true,
+    }]);
+    this.conDeudoresSolidarios.set(true);
+  }
+
+  /** Hay deudores agregados a mano: el área puede pedir estudiarlos (aviso no bloqueante). */
+  protected readonly hayDeudoresManuales = computed(() => this.deudores().some((d) => d.manual));
+
+  /** Todos los deudores que el broker dejó en el contrato (completos o no): sobre ellos se dice qué falta. */
+  private deudoresDelContrato(): DeudorSolidario[] {
+    return this.conDeudoresSolidarios() ? this.deudores() : [];
   }
 
   /** Deudores con nombres, apellidos y documento (el backend exige los tres): solo ellos van al contrato. */
@@ -1068,7 +1088,8 @@ export class ContratoComponent {
       ...this.datosPago(),
       ...(this.conMetodoPago() !== 'efectivo' && this.conBanco().trim() ? { banco: this.conBanco().trim() } : {}),
     };
-    const deudores = this.deudoresValidos();
+    // `manual` es solo de la pantalla: al backend va el deudor tal cual lo pide.
+    const deudores = this.deudoresValidos().map(({ manual: _manual, ...d }) => d);
     const cotizacionReferencia = this.borrador.cotizacion()?.referencia;
     return {
       arrendador,

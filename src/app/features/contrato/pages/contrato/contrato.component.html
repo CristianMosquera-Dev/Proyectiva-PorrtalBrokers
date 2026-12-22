@@ -764,13 +764,21 @@
           </fieldset>
         </div>
 
-        <!-- Deudores solidarios: solo los que devuelve el estudio digital (sin alta manual) -->
-        @if (deudores().length > 0) {
-          <div class="contrato-deudores">
+        <!-- Deudores solidarios (opcional): los del estudio digital o del contrato leído, y los que el broker agrega a mano -->
+        <div class="contrato-deudores" id="contrato-deudores">
+            <h3 class="contrato-subtitulo">Deudores solidarios (opcional)</h3>
             <p class="contrato-deudores__nota">
-              <strong>Deudores solidarios del estudio digital y del contrato leído.</strong>
-              El tipo y número de identificación no se pueden modificar; quita los que no apliquen.
+              @if (deudores().length === 0) {
+                No hay deudores solidarios. Si el contrato los lleva, agrégalos aquí (máximo dos).
+              } @else {
+                Los que vienen del estudio digital o del contrato leído conservan su documento; quita los que no apliquen.
+              }
             </p>
+            @if (hayDeudoresManuales()) {
+              <app-alert-banner variante="warning" titulo="Deudor agregado a mano" icono="info">
+                Este deudor no está en el estudio digital: el área puede pedir estudiarlo antes de expedir la póliza.
+              </app-alert-banner>
+            }
             @if (deudoresExceden()) {
               <p role="alert">El contrato admite máximo dos deudores solidarios: quita los que sobren para continuar.</p>
             }
@@ -785,10 +793,21 @@
                     <input id="deu-apellidos-{{ i }}" type="text" [ngModel]="deudor.apellidos" (ngModelChange)="editarDeudor(i, 'apellidos', $event)" />
                   </app-form-field>
                   <app-form-field label="Tipo de identificación" controlId="deu-tipo-{{ i }}">
-                    <input id="deu-tipo-{{ i }}" type="text" [value]="deudor.tipoIdentificacion" readonly aria-readonly="true" />
+                    @if (deudor.manual) {
+                      <select id="deu-tipo-{{ i }}" [ngModel]="deudor.tipoIdentificacion" (ngModelChange)="editarDeudor(i, 'tipoIdentificacion', $event)">
+                        @for (t of tiposIdentificacion; track t.valor) { <option [value]="t.valor">{{ t.etiqueta }}</option> }
+                      </select>
+                    } @else {
+                      <input id="deu-tipo-{{ i }}" type="text" [value]="deudor.tipoIdentificacion" readonly aria-readonly="true" />
+                    }
                   </app-form-field>
-                  <app-form-field label="Número de identificación" controlId="deu-numero-{{ i }}">
-                    <input id="deu-numero-{{ i }}" type="text" [value]="deudor.numeroIdentificacion" readonly aria-readonly="true" />
+                  <app-form-field label="Número de identificación" [requerido]="!!deudor.manual" controlId="deu-numero-{{ i }}">
+                    @if (deudor.manual) {
+                      <input id="deu-numero-{{ i }}" type="text" inputmode="numeric" autocomplete="off" maxlength="20"
+                        [ngModel]="deudor.numeroIdentificacion" (ngModelChange)="editarDeudor(i, 'numeroIdentificacion', $event)" />
+                    } @else {
+                      <input id="deu-numero-{{ i }}" type="text" [value]="deudor.numeroIdentificacion" readonly aria-readonly="true" />
+                    }
                   </app-form-field>
                   <app-form-field label="Ciudad de expedición del documento" [requerido]="true" controlId="deu-ciudad-{{ i }}">
                     <input id="deu-ciudad-{{ i }}" type="text" list="contrato-ciudades" autocomplete="off" placeholder="Escribe o elige la ciudad"
@@ -807,8 +826,10 @@
                 <app-boton variante="ghost" icono="delete" (clicked)="quitarDeudor(i)">Quitar deudor</app-boton>
               </fieldset>
             }
-          </div>
-        }
+            @if (deudores().length < 2) {
+              <app-boton variante="outline" icono="add" (clicked)="agregarDeudor()">Agregar deudor solidario</app-boton>
+            }
+        </div>
       </div>
     }
 
