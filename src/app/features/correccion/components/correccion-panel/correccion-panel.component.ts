@@ -233,12 +233,17 @@ export class CorreccionPanelComponent {
       ...p.correcciones.flatMap((c) => docs.filter((d) => d['tipo_doc_warehouse'] === c.documento).map((d) => d.codigo)),
       ...this.faltantes(),
     ]);
-    const tipos = [...new Set([...p.documentosRequeridos, ...p.documentos.map((d) => d.tipo)])];
+    // Lo que el área pidió fuera del catálogo (p. ej. «Certificado laboral») también se carga aquí.
+    for (const c of p.correcciones) {
+      if (c.tipoAdicional) pedidos.add(c.tipoAdicional);
+    }
+    const adicionales = p.correcciones.flatMap((c) => (c.tipoAdicional ? [c.tipoAdicional] : []));
+    const tipos = [...new Set([...p.documentosRequeridos, ...adicionales, ...p.documentos.map((d) => d.tipo)])];
     return tipos
       .sort((a, b) => Number(pedidos.has(b)) - Number(pedidos.has(a)))
       .map((tipo) => ({
         id: tipo,
-        etiqueta: this.catalogo.etiqueta('documento_radicacion', tipo),
+        etiqueta: this.etiqueta(tipo),
         descripcion: estadoDocumento(this.fechaCarga()[tipo], !!this.cargados()[tipo], pedidos.has(tipo)),
         icono: pedidos.has(tipo) ? 'rule' : 'description',
         obligatorio: pedidos.has(tipo),
@@ -251,6 +256,13 @@ export class CorreccionPanelComponent {
     Object.fromEntries(this.catalogo.opciones('documento_radicacion').map((d) => [d.codigo, String(d['aplica'] ?? '')])),
   ));
 
+  /** Nombre del documento: el del catálogo o, si es adicional, el que escribió el área. */
+  private etiqueta(tipo: string): string {
+    if (!esAdicional(tipo)) return this.catalogo.etiqueta('documento_radicacion', tipo);
+    return this.procedimiento().procedimiento.correcciones.find((c) => c.tipoAdicional === tipo)?.documento
+      ?? 'Documento adicional';
+  }
+
   protected readonly puedeEnviar = computed(() => {
     const cargados = this.cargados();
     if (this.pendienteEnvio()) return [...this.faltantes()].every((t) => cargados[t]);
@@ -259,7 +271,7 @@ export class CorreccionPanelComponent {
 
   protected onArchivo(evento: ArchivoSeleccionado): void {
     // Auditoría de producción DOC1: se rechaza al elegirlo, con el nombre del documento (el servidor revalida).
-    const etiqueta = this.catalogo.etiqueta('documento_radicacion', evento.id);
+    const etiqueta = this.etiqueta(evento.id);
     const regla = { ...reglaDesdeCatalogo(this.catalogo.opciones('documento_radicacion').find((d) => d.codigo === evento.id)), vigenciaMaxDias: null };
     const valido = validarDocumento(
       { nombre: evento.archivo.name, tipoMime: evento.archivo.type as never, tamanoBytes: evento.archivo.size, fechaEmision: undefined },
@@ -307,7 +319,7 @@ export class CorreccionPanelComponent {
         },
         error: (err: unknown) => {
           this.enviando.set(false);
-          const fallo = subiendo === null ? '' : `No pudimos subir «${this.catalogo.etiqueta('documento_radicacion', subiendo)}». `;
+          const fallo = subiendo === null ? '' : `No pudimos subir «${this.etiqueta(subiendo)}». `;
           this.errorEnvio.set(fallo + mensajeErrorIntegracion(err));
         },
       });
@@ -340,6 +352,9 @@ export function estadoDocumento(cargadoEl: string | undefined, nuevo: boolean, p
     : `Cargado el ${cargadoEl} · Reemplázalo solo si también cambió`;
 }
 
+/** Documento que el área pidió fuera del catálogo (el backend le da el tipo «adicional…»). */
+export const esAdicional = (tipo: string): boolean => /^adicional[A-Z]/.test(tipo);
+
 /** Documentos del inmueble y del contrato (no son de una persona). */
 const DEL_INMUEBLE = new Set(['certificadoTradicion', 'contratoArrendamientoFirmado', 'permisoSubarriendo']);
 
@@ -361,7 +376,8 @@ export function agruparDocumentos(
   const conApoderado = reglas.some((r) => aplicaPorTipo[r.id] === 'APODERADO');
   const delApoderado = (id: string) => aplicaPorTipo[id] === 'APODERADO' || (conApoderado && id === 'formularioSarlaft');
   const grupos: GrupoDocumentos[] = [
-    { titulo: 'Documentos del propietario', icono: 'person', reglas: reglas.filter((r) => !delApoderado(r.id) && !DEL_INMUEBLE.has(r.id)) },
+    { titulo: 'Documentos adicionales que pidió el área', icono: 'rule', reglas: reglas.filter((r) => esAdicional(r.id)) },
+    { titulo: 'Documentos del propietario', icono: 'person', reglas: reglas.filter((r) => !esAdicional(r.id) && !delApoderado(r.id) && !DEL_INMUEBLE.has(r.id)) },
     { titulo: 'Documentos del apoderado', icono: 'badge', reglas: reglas.filter((r) => delApoderado(r.id)) },
     { titulo: 'Documentos del inmueble y el contrato', icono: 'home', reglas: reglas.filter((r) => DEL_INMUEBLE.has(r.id)) },
   ];

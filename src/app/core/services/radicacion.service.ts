@@ -24,6 +24,8 @@ export interface RadicacionResponse {
 export interface CorreccionArea {
   readonly documento: string;
   readonly observacion: string;
+  /** Tipo con que se carga un documento que el área pidió y no está en el catálogo (p. ej. «Certificado laboral»). */
+  readonly tipoAdicional?: string | null;
 }
 
 /** Procedimiento de la solicitud tal como lo lleva el área en el Warehouse. */

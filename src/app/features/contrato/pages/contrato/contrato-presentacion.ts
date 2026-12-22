@@ -182,12 +182,13 @@ export function pendientesCondiciones(datos: Partial<CondicionesEconomicas>): st
 
 /** Codeudores que van al contrato: cada uno con su ciudad de expedición, teléfono, correo y dirección. */
 export function pendientesDeudores(
-  deudores: readonly { nombres: string; apellidos: string; ciudadExpedicion: string; telefono: string; correo: string; direccionNotificacion: string }[],
+  deudores: readonly { nombres: string; apellidos: string; numeroIdentificacion?: string; ciudadExpedicion: string; telefono: string; correo: string; direccionNotificacion: string }[],
 ): string[] {
   return deudores.flatMap((d, i) => {
     const quien = `Deudor solidario ${i + 1}`;
     const p: string[] = [];
     if (!campoDiligenciado(d.nombres) || !campoDiligenciado(d.apellidos)) p.push(`${quien}: nombres y apellidos`);
+    if (d.numeroIdentificacion !== undefined && !campoDiligenciado(d.numeroIdentificacion)) p.push(`${quien}: número de identificación`);
     if (!campoDiligenciado(d.ciudadExpedicion)) p.push(`${quien}: ciudad de expedición del documento`);
     if (!esTelefonoValido(d.telefono)) p.push(`${quien}: teléfono (de 7 a 10 dígitos)`);
     if (!esCorreoValido(d.correo)) p.push(`${quien}: correo electrónico válido`);

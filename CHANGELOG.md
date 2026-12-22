@@ -7,6 +7,10 @@ y este proyecto adhiere a [Versionamiento Semántico](https://semver.org/lang/es
 
 ## [No publicado]
 
+### Corregido (quejas de brokers, 22-dic)
+- **Deudores solidarios en el contrato:** la sección se ve siempre en el último paso, con «Agregar deudor solidario» (máximo dos). El deudor agregado a mano tiene documento editable y un aviso no bloqueante de que no está en el estudio digital.
+- **Corrección con documentos adicionales:** el panel de corrección muestra un cargador por cada documento que el área pidió fuera del catálogo, en el grupo «Documentos adicionales que pidió el área».
+
 ### Agregado
 - Se habilitó que el Administrador vea y gestione los documentos de los negocios en la consola (`negocios.component`), con los modelos y servicios de contrato/radicación actualizados (`contrato.model`, `radicacion.model`, `consola.service`, `contrato.service`, `dashboard.service`) y los ajustes del flujo de contrato y radicación (`contrato.component`, `radicacion.component`, `agente.component`).
 - Se reforzó el FAQ del Centro de ayuda (`AyudaComponent`) con 13 preguntas frecuentes jurídicas de corretaje tomadas del documento "Preguntas frecuentes Jurídico-Corretaje" (terminación y entrega del inmueble, responsabilidad por daños y reparaciones locativas/necesarias, servicios públicos, multas de copropiedad, coberturas de servicios públicos y de daños y faltantes, exclusión de cláusula penal, fallecimiento de una de las partes, proceso de reintegro vía Bot-Eli y canales jurídicos/de reclamación). Las entradas se agregaron al arreglo `faqs` existente, sin crear nuevas secciones ni modificar estilos ni la plantilla, conservando el patrón pregunta/respuesta del acordeón. La información no confirmada del documento fuente se redactó de forma orientadora para no presentar datos sin confirmar como definitivos.
