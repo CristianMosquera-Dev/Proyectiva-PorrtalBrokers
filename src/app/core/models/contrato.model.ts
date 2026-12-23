@@ -184,6 +184,8 @@ export interface DeudorSolidario {
   direccionNotificacion: string;
   telefono: string;
   correo: string;
+  /** Lo agregó el broker a mano (no viene del estudio digital ni del contrato leído): su documento es editable. */
+  manual?: boolean;
 }
 
 /** Persona que devuelve el estudio digital para precargar el contrato. */

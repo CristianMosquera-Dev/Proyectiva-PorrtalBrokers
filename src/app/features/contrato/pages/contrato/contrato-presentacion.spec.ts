@@ -223,5 +223,12 @@ describe('contrato-presentacion (lógica pura del Generador_Contrato)', () => {
       expect(pendientesDeudores([deudor])).toEqual([
         'Deudor solidario 1: ciudad de expedición del documento', 'Deudor solidario 1: dirección de notificación']);
     });
+
+    it('al deudor agregado a mano le pide también su número de identificación', () => {
+      const manual = { nombres: 'Ana', apellidos: 'Ruiz', numeroIdentificacion: ' ', ciudadExpedicion: 'Cali',
+        telefono: '3201234567', correo: 'ana@ejemplo.com', direccionNotificacion: 'CL 1 2 3' };
+      expect(pendientesDeudores([manual])).toEqual(['Deudor solidario 1: número de identificación']);
+      expect(pendientesDeudores([{ ...manual, numeroIdentificacion: '1020304050' }])).toEqual([]);
+    });
   });
 });
